@@ -18,11 +18,18 @@ service cloud.firestore {
     function isHr() { return isSignedIn() && getRole() == 'hr'; }
     
     function isAdmin() { 
-      return isSignedIn(); 
+      let role = getRole();
+      return isSignedIn() && (role == 'admin' || isPOS()); 
+    }
+    
+    function isDelivery() {
+      let role = getRole();
+      return isSignedIn() && (role == 'driver' || role == 'delivery' || role == 'deliverer');
     }
     
     function isApproved() { 
-      return isSignedIn(); 
+      let role = getRole();
+      return isSignedIn() && (role != 'pending' && role != 'guest' && role != 'unknown'); 
     }
 
     // --- Collections ---
@@ -36,8 +43,11 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // ✅ Jobs: Only Admin + Delivery (Driver) can UPDATE
     match /jobs/{jobId} {
-      allow read, create, update: if isSignedIn() && isApproved();
+      allow read: if isSignedIn() && isApproved();
+      allow create: if isSignedIn() && isApproved();
+      allow update: if isAdmin() || isDelivery();
       allow delete: if isAdmin();
     }
 
@@ -46,9 +56,11 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ✅ Deliverers: Admin + Delivery can update
     match /deliverers/{id} {
       allow read: if isSignedIn() && isApproved();
-      allow write: if isAdmin();
+      allow update: if isAdmin() || isDelivery();
+      allow create, delete: if isAdmin();
     }
 
     match /cars/{id} {
