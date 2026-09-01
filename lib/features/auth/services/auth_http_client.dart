@@ -118,7 +118,7 @@ class AuthHttpClient extends http.BaseClient {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         await prefs.remove('jwt_token');
         await prefs.remove('refresh_token');
-        return _loginWithStoredCredentials(requestUri, prefs);
+        return await _loginWithStoredCredentials(requestUri, prefs);
       }
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final token = data['token']?.toString();

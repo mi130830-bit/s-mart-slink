@@ -83,18 +83,28 @@ class AttendanceLog {
       backToWorkTime: json['back_to_work_time'] != null
           ? DateTime.parse(json['back_to_work_time'])
           : null,
-      checkInLat: json['check_in_lat']?.toDouble(),
-      checkInLng: json['check_in_lng']?.toDouble(),
-      checkOutLat: json['check_out_lat']?.toDouble(),
-      checkOutLng: json['check_out_lng']?.toDouble(),
-      tempOutLat: json['temp_out_lat']?.toDouble(),
-      tempOutLng: json['temp_out_lng']?.toDouble(),
-      backToWorkLat: json['back_to_work_lat']?.toDouble(),
-      backToWorkLng: json['back_to_work_lng']?.toDouble(),
+      checkInLat: _parseDouble(json['check_in_lat']),
+      checkInLng: _parseDouble(json['check_in_lng']),
+      checkOutLat: _parseDouble(json['check_out_lat']),
+      checkOutLng: _parseDouble(json['check_out_lng']),
+      tempOutLat: _parseDouble(json['temp_out_lat']),
+      tempOutLng: _parseDouble(json['temp_out_lng']),
+      backToWorkLat: _parseDouble(json['back_to_work_lat']),
+      backToWorkLng: _parseDouble(json['back_to_work_lng']),
       status: json['status'] ?? 'PRESENT',
       date: json['date'] ?? '',
       note: json['note'],
       isSynced: json['is_synced'] as bool? ?? true,
     );
+  }
+
+  static double? _parseDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    if (value is String) {
+      final sanitized = value.replaceAll(',', '').trim();
+      return double.tryParse(sanitized);
+    }
+    return null;
   }
 }

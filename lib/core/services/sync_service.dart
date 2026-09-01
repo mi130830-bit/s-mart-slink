@@ -5,7 +5,6 @@ import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:s_link/features/jobs/repositories/local_job_repository.dart';
@@ -120,8 +119,8 @@ class SyncService {
       if (apiJobs.isNotEmpty) {
         await _localRepo.syncFromApi(apiJobs, ownerUid: ownerUid);
       }
-      if (forceFullSync) {
-        await _localRepo.removeMissingFirebaseJobs(ownerUid);
+      if (forceFullSync && apiJobs.isNotEmpty) {
+        await _localRepo.reconcileActiveJobs(apiJobs, ownerUid: ownerUid);
       }
       await prefs.setString(syncKey, DateTime.now().toUtc().toIso8601String());
       log('$tag Sync complete: ${apiJobs.length} jobs saved');
@@ -244,17 +243,16 @@ class SyncService {
 
     log('$tag Processing jobId=$jobId, orderId=${data['orderId']}, retry=${data['retryCount']}');
 
-    // Step 1: Upload image to Firebase Storage
+    // Step 1: Upload image to POS Server API
     String downloadUrl = '';
     final File imageFile = File(localImagePath);
     if (imageFile.existsSync()) {
-      log('$tag Uploading proof image...');
-      final storageRef = FirebaseStorage.instance
-          .ref()
-          .child('proof_images')
-          .child('$jobId.jpg');
-      await storageRef.putFile(imageFile);
-      downloadUrl = await storageRef.getDownloadURL();
+      log('$tag Uploading proof image via POS API...');
+      final uploadedUrl = await PosApiService().uploadProofImage(
+        imageFile: imageFile,
+        jobId: jobId,
+      );
+      downloadUrl = uploadedUrl ?? '';
       log('$tag Image uploaded: $downloadUrl');
     } else {
       log('$tag WARNING: Image not found at $localImagePath, continuing without image');

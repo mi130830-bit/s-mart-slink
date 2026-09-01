@@ -81,18 +81,23 @@ class LocalJobRepository {
     await _db.claimUnownedRecords(ownerUid);
   }
 
-  Future<void> removeMissingFirebaseJobs(String ownerUid) async {
-    final jobs = await getActiveJobs(ownerUid);
-    for (final job in jobs) {
+  Future<void> reconcileActiveJobs(List<Map<String, dynamic>> activeApiJobs, {required String ownerUid}) async {
+    if (activeApiJobs.isEmpty) return;
+    final activeOrderIds = activeApiJobs
+        .map((j) => int.tryParse(j['orderId']?.toString() ?? j['id']?.toString() ?? ''))
+        .whereType<int>()
+        .toSet();
+    final localJobs = await getActiveJobs(ownerUid);
+    for (final job in localJobs) {
       if (job.localOrderId == null || job.id.startsWith('local_')) continue;
-      final snapshot = await FirebaseFirestore.instance
-          .collection('jobs')
-          .doc(job.id)
-          .get();
-      if (!snapshot.exists) {
+      if (!activeOrderIds.contains(job.localOrderId)) {
         await deleteJob(job.localOrderId!, ownerUid);
       }
     }
+  }
+
+  Future<void> removeMissingFirebaseJobs(String ownerUid) async {
+    // Delegated to reconcileActiveJobs to prevent deleting offline jobs when Firestore is auto-cleaned
   }
 
   Future<void> updateOfflineAssignment(

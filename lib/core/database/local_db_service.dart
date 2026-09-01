@@ -26,7 +26,7 @@ class LocalDbService {
     log('$_tag Initializing database at: $path');
     return await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -79,6 +79,7 @@ class LocalDbService {
         driverUid       TEXT,
         driverName      TEXT,
         vehiclePlate    TEXT,
+        customerId      TEXT,
         customerName    TEXT,
         customerPhone   TEXT,
         customerAddress TEXT,
@@ -167,6 +168,9 @@ class LocalDbService {
       await db.execute('ALTER TABLE local_jobs_v5 RENAME TO local_jobs');
       await db.execute(
           'CREATE INDEX IF NOT EXISTS idx_local_jobs_owner_status ON local_jobs(ownerUid, status)');
+    }
+    if (oldVersion < 6) {
+      await db.execute('ALTER TABLE sync_queue ADD COLUMN customerId TEXT');
     }
   }
 
@@ -406,6 +410,7 @@ class LocalDbService {
       'driverUid':         data['driverUid'] ?? '',
       'driverName':        data['driverName'] ?? '',
       'vehiclePlate':      data['vehiclePlate'] ?? '',
+      'customerId':        data['customerId']?.toString() ?? '',
       'customerName':      data['customerName'] ?? '',
       'customerPhone':     data['customerPhone'] ?? '',
       'customerAddress':   data['customerAddress'] ?? '',

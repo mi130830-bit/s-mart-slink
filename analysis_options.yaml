@@ -16,6 +16,9 @@ analyzer:
     - lib/**/*.g.dart
     - query_fs.dart
     - test_http.dart
+    - build/**
+    - android/**
+    - ios/**
 
 linter:
   # The lint rules applied to this project can be customized in the

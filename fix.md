@@ -1,5 +1,20 @@
-# S-Link Fix History
+﻿# บันทึกการแก้ไข (Fixes & Modifications Log)
 
+## [2026-08-31] Full System Bug Audit, 13 Vulnerabilities Resolved & Safety Backup Architecture / แก้ไขข้อบกพร่องทั้งระบบ 13 จุด พร้อมระบบจุดเซฟและกฎความปลอดภัยสูงสุด
+
+**ไทย:**
+1. **เพิ่มกฎเหล็กประจำทีมและความปลอดภัยสูงสุด (Core Safety & Operating Rule):**
+   - บัญญัติกฎบังคับทำจุดเซฟ (Save Point / Backup .bak) ทุกครั้งก่อนเริ่มงานที่มีผลต่อระบบโดยรวม ทั้งใน c:\s_link\GEMINI.md และ c:\pos_desktop\GEMINI.md
+2. **แก้ไขข้อบกพร่องโมบายล์และระบบ Sync (S-Link Mobile Core Fixes):**
+   - 🔴 **Offline Job Proof Upload:** สลับจากการยิงตรงหา Firebase Storage มาใช้ PosApiService().uploadProofImage ใน sync_service.dart ป้องกันคิวออฟไลน์ติดขัด
+   - 🔴 **Dynamic .toDouble() Crash:** เพิ่ม _parseDouble(dynamic) ป้องกัน Exception ใน ttendance_model.dart
+   - 🟠 **Safe Job Deletion:** ปรับปรุง econcileActiveJobs ใน local_job_repository.dart ไม่ให้ลบงานออฟไลน์เมื่อ Firestore ถูกล้างแคช
+   - 🟠 **Missing customerId in sync_queue:** เพิ่มคอลัมน์ customerId ในตาราง sync_queue และเพิ่ม SQLite migration v6 ใน local_db_service.dart รองรับการตัดหนี้ COD แบบออฟไลน์
+3. **ความเข้ากันได้กับ Backend Server และ POS Desktop:**
+   - รองรับ HR Attendance Override จากเซิร์ฟเวอร์
+   - การประมวลผลคำสั่งพิมพ์และเช็คสต็อกแบบไม่ตัดทศนิยม
+
+---
 ## [2026-08-30] Price Check Real-time Search by Name, Barcode & Product Selection / อัปเกรดระบบเช็คราคาสินค้าหน้าร้าน (ค้นหาชื่อแบบ Real-time, สแกนบาร์โค้ด และเลือกจากรายการ)
 
 **ไทย:** ปรับปรุงหน้าจอเช็คราคาสินค้า (`lib/features/pos/screens/price_check_screen.dart`):

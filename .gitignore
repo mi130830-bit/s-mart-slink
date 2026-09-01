@@ -89,3 +89,7 @@ GEMINI.md
 
 # AI Team Guide (private)
 AGENTS.md
+
+# Backups & checkpoints
+*.bak
+*.bak2
