@@ -5,8 +5,9 @@ class PosProduct {
   final double retailPrice;
   final double stockQuantity;
   final String? imageUrl;
-  final String
-      categoryId; // Keep as string or int depending on DB, assume int usually but safe as string for display
+  final String categoryId; // Keep as string for display compatibility
+  final int categoryIdInt;  // Numeric category ID for filtering
+  final bool isWarehouseItem; // สินค้าส่ง (ต้องเบิกจากหลังร้าน/โกดัง)
 
   PosProduct({
     required this.id,
@@ -16,9 +17,12 @@ class PosProduct {
     required this.stockQuantity,
     this.imageUrl,
     this.categoryId = '0',
+    this.categoryIdInt = 0,
+    this.isWarehouseItem = false,
   });
 
   factory PosProduct.fromMap(Map<String, dynamic> map) {
+    final catRaw = map['categoryId'] ?? map['category_id'] ?? map['productType'] ?? '0';
     return PosProduct(
       id: int.tryParse(map['id'].toString()) ?? 0,
       barcode: map['barcode']?.toString() ?? '',
@@ -29,10 +33,10 @@ class PosProduct {
           0.0,
       stockQuantity: double.tryParse(map['stockQuantity'].toString()) ?? 0.0,
       imageUrl: map['imageUrl']?.toString(),
-      // API uses 'category_id', MySQL uses 'categoryId'
-      categoryId: map['categoryId']?.toString() ??
-          map['category_id']?.toString() ??
-          '0',
+      categoryId: catRaw.toString(),
+      categoryIdInt: int.tryParse(catRaw.toString()) ?? 0,
+      isWarehouseItem: map['isWarehouseItem'] == true ||
+          map['isWarehouseItem']?.toString() == '1',
     );
   }
 }

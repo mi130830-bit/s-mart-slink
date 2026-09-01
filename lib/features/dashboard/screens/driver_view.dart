@@ -12,6 +12,7 @@ import 'package:s_link/features/jobs/screens/job_detail_screen.dart';
 import 'package:s_link/features/shop_log/screens/create_work_log_screen.dart';
 
 import 'package:s_link/features/dashboard/screens/pickup_screen.dart'; // ✅ Import PickupScreen
+import 'package:s_link/features/pos/screens/warehouse_price_screen.dart'; // ✅ เช็คราคาหลังบ้าน (Category + Smart Search)
 // Removed attendance_screen.dart
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:s_link/core/services/sound_service.dart';
@@ -46,7 +47,7 @@ class _DriverViewState extends State<DriverView> {
     final authProvider = Provider.of<AuthenticationProvider>(context);
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('พนักงานหลังบ้าน'),
@@ -78,6 +79,8 @@ class _DriverViewState extends State<DriverView> {
             labelColor: Colors.blue,
             unselectedLabelColor: Colors.grey,
             indicatorColor: Colors.blue,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               GestureDetector(
                 onDoubleTap: () => _showDebugInfo(context),
@@ -87,6 +90,8 @@ class _DriverViewState extends State<DriverView> {
               const Tab(text: 'ลูกค้ามารับของ', icon: Icon(Icons.shopping_bag)),
               const Tab(
                   text: 'เช็คของหลังบ้าน', icon: Icon(Icons.construction)),
+              const Tab(
+                  text: 'เช็คราคาสินค้า', icon: Icon(Icons.price_check)),
             ],
           ),
         ),
@@ -100,6 +105,9 @@ class _DriverViewState extends State<DriverView> {
 
             // Tab 3: เช็คของหลังบ้าน
             CreateWorkLogScreen(),
+
+            // Tab 4: เช็คราคาสินค้า (สำหรับลูกค้าที่มาดูของหลังบ้าน — เลือกหมวด หรือ ค้นหาอัจฉริยะ)
+            WarehousePriceScreen(),
           ],
         ),
       ),

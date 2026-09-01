@@ -19,7 +19,7 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "com.sorbolikan.slink"
     compileSdk = 36
-    ndkVersion = flutter.ndkVersion
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         // ✅ 2. ใช้ Java 17 เพื่อแก้ Warning "obsolete value 8"

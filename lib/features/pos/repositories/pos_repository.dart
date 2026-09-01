@@ -21,13 +21,33 @@ class PosRepository {
     }
   }
 
-  Future<List<PosProduct>> getAllProducts({String searchTerm = ''}) async {
+  Future<List<PosProduct>> getAllProducts({String searchTerm = '', bool warehouseOnly = false}) async {
     // 1. API Only (Tunnel)
     try {
       debugPrint('🔄 Fetching Products via API Tunnel...');
-      return await _api.getProducts(search: searchTerm, limit: 100);
+      return await _api.getProducts(search: searchTerm, limit: 100, warehouseOnly: warehouseOnly);
     } catch (e) {
       debugPrint('❌ API Fetch Products Failed: $e');
+      return [];
+    }
+  }
+
+  /// ดึงหมวดหมู่สินค้าทั้งหมด (สำหรับ WarehousePriceScreen)
+  Future<List<Map<String, dynamic>>> getCategories({bool warehouseOnly = false}) async {
+    try {
+      return await _api.getCategories(warehouseOnly: warehouseOnly);
+    } catch (e) {
+      debugPrint('❌ Get Categories Failed: $e');
+      return [];
+    }
+  }
+
+  /// ดึงสินค้าทั้งหมดในหมวดหมู่ที่กำหนด (สำหรับ WarehousePriceScreen)
+  Future<List<PosProduct>> getProductsByCategory(int categoryId, {bool warehouseOnly = false}) async {
+    try {
+      return await _api.getProductsByCategory(categoryId, warehouseOnly: warehouseOnly);
+    } catch (e) {
+      debugPrint('❌ Get Products By Category Failed: $e');
       return [];
     }
   }

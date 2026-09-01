@@ -23,23 +23,31 @@ extension PosApiProductExtension on PosApiService {
     return null;
   }
 
-  // 2. Fetch Products
+  // 2. Fetch Products (with optional category filter)
   Future<List<PosProduct>> getProducts({
     int page = 1,
     int limit = 20,
     String? search,
+    int? categoryId,
+    bool warehouseOnly = false,
   }) async {
     try {
       final String path;
       final Map<String, String>? query;
       if (search != null && search.isNotEmpty) {
         path = '/api/v1/products/search';
-        query = {'q': search};
+        query = {
+          'q': search,
+          if (warehouseOnly) 'warehouse_only': '1',
+        };
       } else {
         path = '/api/v1/products';
         query = {
           'page': page.toString(),
           'limit': limit.toString(),
+          if (categoryId != null && categoryId > 0)
+            'category_id': categoryId.toString(),
+          if (warehouseOnly) 'warehouse_only': '1',
         };
       }
 
@@ -55,6 +63,33 @@ extension PosApiProductExtension on PosApiService {
       debugPrint('❌ Fetch Products Error: $e');
       return [];
     }
+  }
+
+  /// ดึงหมวดหมู่สินค้าทั้งหมดจาก POS
+  /// GET /api/v1/products/categories → [{id, name, emoji, productCount}]
+  Future<List<Map<String, dynamic>>> getCategories({bool warehouseOnly = false}) async {
+    try {
+      final response = await _sendRequest(
+        method: 'GET',
+        path: '/api/v1/products/categories',
+        query: warehouseOnly ? {'warehouse_only': '1'} : null,
+        timeout: const Duration(seconds: 10),
+      );
+      if (response is Map && response['data'] is List) {
+        return (response['data'] as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+      }
+      return [];
+    } catch (e) {
+      debugPrint('❌ Fetch Categories Error: $e');
+      return [];
+    }
+  }
+
+  /// ดึงสินค้าทั้งหมดในหมวดหมู่ที่กำหนด (ใช้ใน WarehousePriceScreen)
+  Future<List<PosProduct>> getProductsByCategory(int categoryId, {bool warehouseOnly = false}) async {
+    return getProducts(categoryId: categoryId, limit: 200, warehouseOnly: warehouseOnly);
   }
 
   Future<Map<String, dynamic>> updateProduct(
