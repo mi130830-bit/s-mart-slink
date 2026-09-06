@@ -9,6 +9,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:s_link/features/jobs/repositories/local_job_repository.dart';
 import 'package:s_link/features/hr/services/attendance_service.dart';
+import 'package:s_link/features/hr/services/work_log_sync_service.dart';
+import 'package:s_link/services/isar_service.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -45,9 +47,13 @@ class SyncService {
     if (_connectivitySubscription != null) return;
     log('$_tag Connectivity monitor started');
     unawaited(_syncAttendanceQueue());
+    unawaited(WorkLogSyncService(IsarService()).syncPendingLogs());
     Timer.periodic(
       const Duration(seconds: 30),
-      (_) => unawaited(_syncAttendanceQueue()),
+      (_) {
+        unawaited(_syncAttendanceQueue());
+        unawaited(WorkLogSyncService(IsarService()).syncPendingLogs());
+      },
     );
     _connectivitySubscription = Connectivity()
         .onConnectivityChanged
@@ -57,6 +63,7 @@ class SyncService {
       if (isOnline) {
         log('$_tag Online! Triggering sync...');
         unawaited(_syncAttendanceQueue());
+        unawaited(WorkLogSyncService(IsarService()).syncPendingLogs());
         syncJobsDown()
             .then((_) => syncPendingJobs())
             .catchError((e) => log('$_tag Auto-sync error: $e'));
@@ -167,6 +174,23 @@ class SyncService {
         }
       }
 
+      final String originalSlip = jobData['slipImagePath'] ?? jobData['slipImage'] ?? '';
+      if (originalSlip.isNotEmpty) {
+        final File slipFile = File(originalSlip);
+        if (await slipFile.exists()) {
+          final directory = await getApplicationDocumentsDirectory();
+          final String fileName = p.basename(originalSlip);
+          final String permanentSlipPath =
+              p.join(directory.path, 'offline_proofs', 'slip_$fileName');
+          await Directory(p.dirname(permanentSlipPath)).create(recursive: true);
+          await slipFile.copy(permanentSlipPath);
+          jobData['slipImagePath'] = permanentSlipPath;
+          log('$tag Slip image moved to: $permanentSlipPath');
+        } else {
+          log('$tag WARNING: Slip image file not found at $originalSlip');
+        }
+      }
+
       await _localRepo.queueCompletedJob(jobData, ownerUid);
       log('$tag Completion queued and local job hidden atomically');
 
@@ -243,7 +267,7 @@ class SyncService {
 
     log('$tag Processing jobId=$jobId, orderId=${data['orderId']}, retry=${data['retryCount']}');
 
-    // Step 1: Upload image to POS Server API
+    // Step 1: Upload images to POS Server API
     String downloadUrl = '';
     final File imageFile = File(localImagePath);
     if (imageFile.existsSync()) {
@@ -256,6 +280,24 @@ class SyncService {
       log('$tag Image uploaded: $downloadUrl');
     } else {
       log('$tag WARNING: Image not found at $localImagePath, continuing without image');
+    }
+
+    String slipDownloadUrl = '';
+    final String localSlipPath =
+        data['slipImagePath']?.toString() ?? data['slipImage']?.toString() ?? '';
+    if (localSlipPath.isNotEmpty) {
+      final File slipFile = File(localSlipPath);
+      if (slipFile.existsSync()) {
+        log('$tag Uploading slip image via POS API...');
+        final uploadedSlip = await PosApiService().uploadProofImage(
+          imageFile: slipFile,
+          jobId: '${jobId}_slip',
+        );
+        slipDownloadUrl = uploadedSlip ?? '';
+        log('$tag Slip image uploaded: $slipDownloadUrl');
+      } else {
+        log('$tag WARNING: Slip image not found at $localSlipPath');
+      }
     }
 
     // Step 2: COD Payment
@@ -326,7 +368,9 @@ class SyncService {
       'latitude': lat,
       'longitude': lng,
       'billImageUrl': downloadUrl,
+      'slipImageUrl': slipDownloadUrl,
       'deliveryTeam': deliveryTeam,
+      'collectedCod': collectedCod,
     });
     await PosApiService().postRaw('/jobs/complete', body);
     log('$tag POS Backend notified');

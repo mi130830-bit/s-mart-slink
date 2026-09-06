@@ -4,12 +4,12 @@ import 'package:s_link/features/auth/providers/auth_provider.dart';
 
 // Import Screens
 import 'package:s_link/features/pos/screens/shop_menu_screen.dart';
+import 'package:s_link/features/pos/screens/warehouse_price_screen.dart';
 import 'package:s_link/features/jobs/screens/admin_job_list_screen.dart';
 import 'package:s_link/features/dashboard/screens/requester_view.dart';
 import 'package:s_link/features/dashboard/screens/driver_view.dart';
 import 'package:s_link/features/hr/screens/attendance_screen.dart'
     as s_link_attendance;
-import 'package:s_link/features/settings/screens/driver_qr_screen.dart';
 import 'package:s_link/features/alerts/screens/stock_alert_screen.dart';
 import 'package:s_link/features/shop_log/screens/work_log_history_screen.dart';
 import 'package:s_link/features/admin/screens/driver_stats_screen.dart';
@@ -17,6 +17,10 @@ import 'package:s_link/features/admin/screens/admin_leave_management_screen.dart
 import 'package:s_link/features/hr/screens/hr_override_attendance_screen.dart';
 import 'package:s_link/features/hr/screens/hr_advance_money_screen.dart';
 import 'package:s_link/features/settings/screens/settings_screen.dart';
+import 'package:s_link/features/pos/screens/paint_mixer_screen.dart';
+import 'package:s_link/features/pos/screens/po_scan_screen.dart';
+import 'package:s_link/features/chat/screens/team_chat_screen.dart';
+import 'package:s_link/features/chat/providers/chat_provider.dart';
 
 class MainDashboard extends StatelessWidget {
   const MainDashboard({super.key});
@@ -40,6 +44,42 @@ class MainDashboard extends StatelessWidget {
         foregroundColor: Colors.white,
         elevation: 1,
         actions: [
+          Consumer<ChatProvider>(
+            builder: (context, chat, _) {
+              return Stack(
+                alignment: Alignment.center,
+                children: [
+                  IconButton(
+                    onPressed: () => _navigateTo(context, const TeamChatScreen()),
+                    icon: const Icon(Icons.chat_bubble_outline, color: Colors.white),
+                    tooltip: 'แชททีมงาน',
+                  ),
+                  if (chat.unreadCount > 0)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          color: Colors.red,
+                          shape: BoxShape.circle,
+                        ),
+                        constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                        child: Text(
+                          chat.unreadCount > 9 ? '9+' : '${chat.unreadCount}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
           IconButton(
             onPressed: () => authProvider.logout(),
             icon: const Icon(Icons.logout, color: Colors.white),
@@ -70,7 +110,7 @@ class MainDashboard extends StatelessWidget {
                   mainAxisSpacing: 16,
                   childAspectRatio: 1.1,
                   children: [
-                    // 1. หน้าร้าน (Shop)
+                    // 1. บนซ้าย: หน้าร้าน (Shop)
                     if (isAdmin || isHr || isRequester)
                       _buildMenuCard(
                         context,
@@ -81,7 +121,7 @@ class MainDashboard extends StatelessWidget {
                             _navigateTo(context, const ShopMenuScreen()),
                       ),
 
-                    // 2. จัดการงานจัดส่ง (Logistics)
+                    // 2. บนขวา: จัดการงานจัดส่ง (Logistics / จัดการรถ)
                     if (isAdmin || isHr || isRequester || isDriver)
                       _buildMenuCard(
                         context,
@@ -102,7 +142,51 @@ class MainDashboard extends StatelessWidget {
                         },
                       ),
 
-                    // 3. ลงเวลาเข้างาน (Attendance)
+                    // 2.1 แชททีมงาน (Team Chat) - สำหรับทุกคน ทุกแผนก
+                    _buildMenuCard(
+                      context,
+                      title: 'แชททีมงาน (Chat)',
+                      subtitle: 'พูดคุย, แจ้งลางาน 📝',
+                      icon: Icons.forum_rounded,
+                      color: Colors.teal.shade700,
+                      onTap: () =>
+                          _navigateTo(context, const TeamChatScreen()),
+                    ),
+
+                    // 3. ซ้ายอันที่ 2: สแกนอัจฉริยะ AI (AI Hub) สำหรับ Admin/HR
+                    if (isAdmin || isHr)
+                      _buildMenuCard(
+                        context,
+                        title: 'สแกนอัจฉริยะ AI',
+                        icon: Icons.auto_awesome,
+                        color: Colors.indigo,
+                        onTap: () => _showAiHubSheet(context),
+                      ),
+
+                    // 3.1 ผสมสี (Paint AI) สำหรับ Requester (ถ้าไม่ใช่ Admin/HR)
+                    if (isRequester && !isAdmin && !isHr)
+                      _buildMenuCard(
+                        context,
+                        title: 'ผสมสี (Paint AI)',
+                        subtitle: 'สแกนสูตรสี & เช็คราคา',
+                        icon: Icons.palette,
+                        color: Colors.indigo,
+                        onTap: () =>
+                            _navigateTo(context, const PaintMixerScreen()),
+                      ),
+
+                    // 4. ขวาอันที่ 2: สินค้าใกล้หมดสต็อก (Stock Alerts)
+                    if (authProvider.canManageStockAlerts || isAdmin || isHr)
+                      _buildMenuCard(
+                        context,
+                        title: 'สินค้าใกล้หมดสต็อก',
+                        icon: Icons.warning_amber_rounded,
+                        color: Colors.red,
+                        onTap: () =>
+                            _navigateTo(context, const StockAlertScreen()),
+                      ),
+
+                    // 5. ลงเวลาเข้างาน (Attendance)
                     if (isAdmin || isHr || isRequester || isDriver)
                       _buildMenuCard(
                         context,
@@ -113,33 +197,24 @@ class MainDashboard extends StatelessWidget {
                             const s_link_attendance.AttendanceScreen()),
                       ),
 
-                    // 4. QR รับเงิน (Receive Money)
+
+                    // 7. เช็คราคาสินค้า (Warehouse Price Check - Driver only)
                     if (isDriver)
                       _buildMenuCard(
                         context,
-                        title: 'QR รับเงิน',
-                        icon: Icons.qr_code_2,
-                        color: Colors.deepPurple,
+                        title: 'เช็คราคาสินค้า',
+                        subtitle: 'เลือกหมวด / ค้นหา',
+                        icon: Icons.price_check,
+                        color: Colors.orange.shade800,
                         onTap: () =>
-                            _navigateTo(context, const DriverQrScreen()),
+                            _navigateTo(context, const WarehousePriceScreen()),
                       ),
 
-                    // 5. สินค้าใกล้หมดสต็อก (Stock Alerts)
-                    if (authProvider.canManageStockAlerts)
-                      _buildMenuCard(
-                        context,
-                        title: 'สินค้าใกล้หมดสต็อก',
-                        icon: Icons.warning_amber_rounded,
-                        color: Colors.red,
-                        onTap: () =>
-                            _navigateTo(context, const StockAlertScreen()),
-                      ),
-
-                    // 6. ประวัติงานร้าน (Shop Work Logs)
+                    // 6. ประวัติงานหลังร้าน (Shop Work Logs)
                     if (isAdmin)
                       _buildMenuCard(
                         context,
-                        title: 'ประวัติงานร้าน',
+                        title: 'ประวัติงานหลังร้าน',
                         icon: Icons.cleaning_services,
                         color: Colors.purple,
                         onTap: () =>
@@ -212,6 +287,66 @@ class MainDashboard extends StatelessWidget {
 
   void _navigateTo(BuildContext context, Widget screen) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  }
+
+  void _showAiHubSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.auto_awesome, color: Colors.indigo, size: 24),
+                  SizedBox(width: 8),
+                  Text(
+                    'ศูนย์สแกน AI อัจฉริยะ (Smart Scanner)',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.indigo),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: Colors.indigo.shade50, shape: BoxShape.circle),
+                  child: const Icon(Icons.palette, color: Colors.indigo),
+                ),
+                title: const Text('🎨 ผสมสี (Paint Mixer AI)', style: TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: const Text('ถ่ายรูปจอสูตรสี & จอราคา เพื่อเช็คราคาและตัดสต็อก'),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _navigateTo(context, const PaintMixerScreen());
+                },
+              ),
+              const Divider(),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: Colors.teal.shade50, shape: BoxShape.circle),
+                  child: Icon(Icons.document_scanner, color: Colors.teal.shade700),
+                ),
+                title: const Text('📋 สแกนบิลรับของเข้า (PO AI)', style: TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: const Text('ถ่ายรูปบิลสินค้า/ใบส่งของ สร้างใบสั่งซื้อ PO เข้า POS'),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _navigateTo(context, const PoScanScreen());
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildMenuCard(

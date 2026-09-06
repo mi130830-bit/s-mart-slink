@@ -21,6 +21,7 @@ import 'features/alerts/providers/alert_log_provider.dart';
 import 'core/providers/theme_provider.dart'; // Core
 import 'features/admin/providers/export_provider.dart'; // Admin feature
 import 'features/pos/providers/cart_provider.dart'; // POS Remote Feature
+import 'features/chat/providers/chat_provider.dart';
 
 // Screens
 import 'features/home/screens/home_screen.dart';
@@ -60,6 +61,8 @@ class RootAppSetup extends StatelessWidget {
             create: (_) => ExportProvider(jobService, masterDataService)),
         // POS Feature
         ChangeNotifierProvider(create: (_) => CartProvider()),
+        // Team Chat Feature
+        ChangeNotifierProvider(create: (_) => ChatProvider()),
       ],
       child: const MyApp(),
     );

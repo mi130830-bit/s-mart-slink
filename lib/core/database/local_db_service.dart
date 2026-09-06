@@ -26,7 +26,7 @@ class LocalDbService {
     log('$_tag Initializing database at: $path');
     return await openDatabase(
       path,
-      version: 6,
+      version: 7,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -55,6 +55,7 @@ class LocalDbService {
         customerLng     REAL,
         itemsJson       TEXT DEFAULT '[]',
         proofImagePath  TEXT,
+        slipImagePath   TEXT,
         proofLat        REAL,
         proofLng        REAL,
         completedAt     TEXT,
@@ -86,6 +87,7 @@ class LocalDbService {
         totalAmount     REAL,
         jobType         TEXT,
         proofImagePath  TEXT,
+        slipImagePath   TEXT,
         proofLat        REAL,
         proofLng        REAL,
         collectedCod    REAL,
@@ -171,6 +173,10 @@ class LocalDbService {
     }
     if (oldVersion < 6) {
       await db.execute('ALTER TABLE sync_queue ADD COLUMN customerId TEXT');
+    }
+    if (oldVersion < 7) {
+      await db.execute('ALTER TABLE sync_queue ADD COLUMN slipImagePath TEXT');
+      await db.execute('ALTER TABLE local_jobs ADD COLUMN slipImagePath TEXT');
     }
   }
 
@@ -417,6 +423,7 @@ class LocalDbService {
       'totalAmount':       data['totalAmount'] ?? 0.0,
       'jobType':           data['jobType'] ?? 'delivery',
       'proofImagePath':    data['localImagePath'] ?? '',
+      'slipImagePath':     data['slipImagePath'] ?? data['slipImage'] ?? '',
       'proofLat':          data['lat'] ?? 0.0,
       'proofLng':          data['lng'] ?? 0.0,
       'collectedCod':      data['collectedCod'],
@@ -444,6 +451,7 @@ class LocalDbService {
         {
           'status': 'completed',
           'proofImagePath': data['localImagePath'] ?? '',
+          'slipImagePath': data['slipImagePath'] ?? data['slipImage'] ?? '',
           'proofLat': (data['lat'] as num?)?.toDouble() ?? 0.0,
           'proofLng': (data['lng'] as num?)?.toDouble() ?? 0.0,
           'completedAt': DateTime.now().toIso8601String(),

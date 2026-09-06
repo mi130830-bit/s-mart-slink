@@ -12,12 +12,13 @@ import 'package:s_link/features/jobs/screens/job_detail_screen.dart';
 import 'package:s_link/features/shop_log/screens/create_work_log_screen.dart';
 
 import 'package:s_link/features/dashboard/screens/pickup_screen.dart'; // ✅ Import PickupScreen
-import 'package:s_link/features/pos/screens/warehouse_price_screen.dart'; // ✅ เช็คราคาหลังบ้าน (Category + Smart Search)
 // Removed attendance_screen.dart
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:s_link/core/services/sound_service.dart';
 import 'package:s_link/core/config/app_constants.dart';
 import 'package:s_link/core/services/startup_service.dart';
+import 'package:s_link/features/chat/screens/team_chat_screen.dart';
+import 'package:s_link/features/chat/providers/chat_provider.dart';
 
 class DriverView extends StatefulWidget {
   const DriverView({super.key});
@@ -47,12 +48,53 @@ class _DriverViewState extends State<DriverView> {
     final authProvider = Provider.of<AuthenticationProvider>(context);
 
     return DefaultTabController(
-      length: 4,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('พนักงานหลังบ้าน'),
           centerTitle: false,
           actions: [
+            Consumer<ChatProvider>(
+              builder: (context, chat, _) {
+                return Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.chat_bubble_outline),
+                      tooltip: 'แชททีมงาน',
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const TeamChatScreen()),
+                        );
+                      },
+                    ),
+                    if (chat.unreadCount > 0)
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: const BoxDecoration(
+                            color: Colors.red,
+                            shape: BoxShape.circle,
+                          ),
+                          constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                          child: Text(
+                            chat.unreadCount > 9 ? '9+' : '${chat.unreadCount}',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
             IconButton(
               icon: const Icon(Icons.settings),
               tooltip: 'ตั้งค่า',
@@ -90,8 +132,6 @@ class _DriverViewState extends State<DriverView> {
               const Tab(text: 'ลูกค้ามารับของ', icon: Icon(Icons.shopping_bag)),
               const Tab(
                   text: 'เช็คของหลังบ้าน', icon: Icon(Icons.construction)),
-              const Tab(
-                  text: 'เช็คราคาสินค้า', icon: Icon(Icons.price_check)),
             ],
           ),
         ),
@@ -105,9 +145,6 @@ class _DriverViewState extends State<DriverView> {
 
             // Tab 3: เช็คของหลังบ้าน
             CreateWorkLogScreen(),
-
-            // Tab 4: เช็คราคาสินค้า (สำหรับลูกค้าที่มาดูของหลังบ้าน — เลือกหมวด หรือ ค้นหาอัจฉริยะ)
-            WarehousePriceScreen(),
           ],
         ),
       ),
@@ -347,6 +384,30 @@ class _MyJobsTab extends StatelessWidget {
                                             : 'รอคนขับ')),
                                 style: const TextStyle(
                                     color: Colors.white, fontSize: 10),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: job.isPaid
+                                    ? Colors.green.shade700
+                                    : (job.isWalkIn
+                                        ? Colors.red.shade700
+                                        : Colors.orange.shade800),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                job.isPaid
+                                    ? 'จ่ายแล้ว'
+                                    : (job.isWalkIn
+                                        ? 'COD ฿${(job.price ?? 0).toStringAsFixed(0)}'
+                                        : 'ยอด ฿${(job.price ?? 0).toStringAsFixed(0)}'),
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold),
                               ),
                             ),
                             if (!isMyJob && job.isDepartureApproved) ...[

@@ -369,7 +369,8 @@ class JobProvider with ChangeNotifier {
       List<Map<String, dynamic>> deliveryTeamData,
       {double? collectedCod,
       String? customerId,
-      int? orderId}) async {
+      int? orderId,
+      String? slipImage}) async {
     try {
       final connectivityResult = await Connectivity().checkConnectivity();
       bool isOffline = connectivityResult.contains(ConnectivityResult.none);
@@ -399,6 +400,7 @@ class JobProvider with ChangeNotifier {
           if (collectedCod != null) 'collectedCod': collectedCod,
           if (customerId != null) 'customerId': customerId,
           if (orderId != null) 'orderId': orderId,
+          if (slipImage != null && slipImage.isNotEmpty) 'slipImage': slipImage,
         };
 
         await SyncService().saveOfflineJob(jobData, ownerUid: driverUid);
@@ -464,6 +466,7 @@ class JobProvider with ChangeNotifier {
         proofLocation: proofLocation,
         collectedCod: collectedCod,
         proofImage: proofImage,
+        slipImage: slipImage,
       );
 
       // ── Update Firebase Signal ──────────────────────────────────────
@@ -519,6 +522,7 @@ class JobProvider with ChangeNotifier {
     required firestore.GeoPoint proofLocation,
     double? collectedCod,
     String? proofImage,
+    String? slipImage,
   }) async {
     final tag = '[JobProvider][_notifyPosBackend]';
     try {
@@ -563,6 +567,8 @@ class JobProvider with ChangeNotifier {
         'latitude': proofLocation.latitude,
         'longitude': proofLocation.longitude,
         'billImageUrl': proofImage ?? data['proof_image'] ?? '',
+        'slipImageUrl': slipImage ?? '',
+        'collectedCod': collectedCod,
       });
 
       final result = await PosApiService().postRaw('/jobs/complete', body);
@@ -746,9 +752,24 @@ class JobProvider with ChangeNotifier {
                 : vehicleItemDep.licensePlate ?? 'ไม่ระบุรถ')
             : 'ไม่ระบุรถ';
 
+        final double? jobPrice = jobToUpdate?.price;
+        final String paymentMethod =
+            jobToUpdate?.paymentMethod?.trim().toLowerCase() ?? '';
+        final bool isCod = jobToUpdate?.isCod ?? false;
+
         await PosApiService().postRaw('/gps/update_job', {
           'vehicle': vehicleNameDep,
           'jobStatus': 'กำลังส่งของ: $jobCustomerName$teamNames',
+          'orderId': jobToUpdate?.localOrderId ?? 0,
+          'customerName': jobCustomerName,
+          'customerPhone': jobToUpdate?.customer.phoneNumber ?? '',
+          'customerAddress': jobToUpdate?.customer.address ?? '',
+          'destinationLat': jobToUpdate?.destinationLocation?.latitude,
+          'destinationLng': jobToUpdate?.destinationLocation?.longitude,
+          'price': jobPrice ?? 0.0,
+          'isCod': isCod,
+          'paymentMethod': paymentMethod,
+          'driverNames': teamNames.replaceAll(RegExp(r'[\(\)]'), '').trim(),
         }).timeout(const Duration(seconds: 3));
       } catch (e) {
         log('[JobProvider] GPS status update failed (non-fatal): $e');
