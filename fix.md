@@ -1,4 +1,52 @@
-﻿# บันทึกการแก้ไข (Fixes & Modifications Log)
+# บันทึกการแก้ไข (Fixes & Modifications Log)
+
+## [2026-09-05] S-Link Driver QR Workflow Refinement, Dynamic PromptPay Split Payment, COD vs Credit Selection & Arrival Dispatch Sync / ปรับปรุงระบบ PromptPay QR คนขับรถ, รองรับจ่ายแยกเงินสด/โอน, ระบบเลือกรับเงินปลายทาง (COD) vs ลูกค้าลงบัญชี และเชื่อมโยงข้อมูลปล่อยรถกับ GPS
+
+**ไทย:**
+1. **แก้ปัญหาความสับสนระหว่าง "เก็บปลายทาง (COD)" กับ "ลูกค้าลงบัญชี (Credit)" อย่างสิ้นเชิง (`complete_job_form.dart`, `job.dart`):**
+   - **เพิ่ม Smart Getters ใน `Job` Model:** แยกสถานะ `isPaid`, `isUnpaid`, `isWalkIn`, `isCredit`, `isCod` อย่างแม่นยำ
+   - **ระบบ SegmentedButton เลือกวิธีชำระเงินหน้าปิดงาน:** หากบิลยังไม่ชำระเงิน (`isUnpaid`) หน้าปิดงานจะแสดงแถบเลือก 2 ตัวเลือกเด่นชัด:
+     - `💵 เก็บเงินปลายทาง (COD)`: แสดงช่องกรอกเงินสด, เงินโอน, และปุ่มเปิด Dynamic PromptPay QR พร้อมบันทึกตัดหนี้เข้าระบบ POS ทันที
+     - `📝 ลูกค้าลงบัญชี`: ซ่อนช่องกรอกเงินและปุ่ม QR พร้อมแสดงคำเตือนสีส้มให้คนขับขอ "ลายเซ็นลูกค้ารับของ" และไม่ตัดหนี้ในระบบ (หนี้ยังคงอยู่ในบัญชีลูกค้าตามเดิม)
+   - **เลือกตัวเลือกเริ่มต้นอัจฉริยะ (Smart Default):** หากเป็นลูกค้าทั่วไป (`isWalkIn`) จะตั้งต้นเป็น COD ทันที แต่ถ้าเป็นลูกค้าที่มีชื่อ/ลูกค้าประจำ จะตั้งต้นเป็น "ลูกค้าลงบัญชี" เพื่อความสะดวกสูงสุด
+   - **ส่ง `collectedCod` เข้าระบบ:** ส่งยอด COD ที่เก็บจริงผ่าน `PosApiService().completeJob` เพื่อให้ POS Desktop และระบบแจ้งเตือนบันทึกยอดเงินถูกต้องตรงตามจริง
+2. **ปรับปรุงการแสดงผล Badge สถานะเงินในทุกการ์ด (`driver_view.dart`, `pickup_job_card.dart`, `job_detail_items.dart`, `job_status_card.dart`):**
+   - **ยกเลิกข้อความสีแดงที่เคยแสดง "ยอดเก็บเงิน (COD)" มั่วในทุกบิล:** ใน `job_detail_items.dart` ปรับเป็น:
+     - 🟢 สีเขียว: `ชำระเงินแล้ว (ไม่ต้องเก็บเงิน)`
+     - 🔴 สีแดง: `ยอดเก็บเงินปลายทาง (COD): ฿...`
+     - 🟡 สีส้ม: `ยอดบิลรอจัดการ: ฿... (เลือก COD หรือ ลงบัญชี ตอนปิดงาน)`
+   - **การ์ดงานรับเอง (`pickup_job_card.dart` & `job_status_card.dart`):** แยกหัวข้อ `ลูกค้ารับเอง (ชำระเงินแล้ว)` กับ `ลูกค้ารับเอง (ลงบัญชี)` ชัดเจน และตัดข้อความสรุปรายละเอียดยาวเหยียดที่กินพื้นที่ทิ้ง
+   - **การ์ดงานคนขับ (`driver_view.dart`):** แสดงแท็กสถานะ `[จ่ายแล้ว]`, `[COD ฿...]`, หรือ `[ยอด ฿...]` ให้คนขับเห็นภาพรวมก่อนออกรถทันที
+3. **ย้ายการแสดง QR รับเงินเข้าสู่หน้าปิดงานจัดส่ง (`CompleteJobForm`):**
+   - นำการ์ดเมนู "QR รับเงิน" ออกจากแดชบอร์ดหลัก (`main_dashboard.dart`) เพื่อลดความสับสนของคนขับ
+   - เพิ่มปุ่ม "📱 แสดง QR พร้อมเพย์รับเงิน" ในหน้าปิดงาน (`complete_job_form.dart`) กรณีมีเก็บเงินปลายทาง (COD)
+4. **แก้ไขระบบ PromptPay Dynamic QR และรองรับการจ่ายแบบแบ่งส่วน (Split Payment):**
+   - แก้ไข `driver_qr_screen.dart` ให้ล็อคยอดเงินอัตโนมัติ (Tag 54) ใน QR Code เมื่อมียอดที่ต้องชำระ ลูกค้าสแกนแล้วยอดขึ้นตรง ไม่ต้องกรอกเอง
+   - เพิ่มระบบคำนวณและป้อนยอดโอนแยกจากเงินสด ("เงินสดครึ่ง โอนครึ่ง") พร้อมแสดงยอดเงินสดส่วนต่างที่คนขับต้องเก็บเพิ่มอย่างชัดเจน
+   - เพิ่มปุ่ม "✅ บันทึกยอดโอนนี้" ส่งค่ายอดโอนกลับมายังหน้าปิดงานอัตโนมัติ
+5. **เชื่อมโยงข้อมูลปล่อยรถกับระบบติดตาม GPS (`JobProvider`):**
+   - ใน `approveJobDeparture` ส่งข้อมูลงานจัดส่งอย่างละเอียดเข้า API `/gps/update_job` (เลขออเดอร์, ชื่อลูกค้า, เบอร์โทรศัพท์, ที่อยู่, พิกัดปลายทาง, ยอด COD, วิธีการชำระเงิน, รายชื่อคนขับ)
+   - ข้อมูลนี้ถูกนำไปใช้ตรวจจับการดับเครื่องถึงที่หมายของรถบรรทุก และส่งการแจ้งเตือน Telegram ทันทีเมื่อรถถึงหน้างาน
+
+**English:**
+1. **Resolved Ambiguity Between COD & Credit Deliveries (`complete_job_form.dart`, `job.dart`):**
+   - Added smart getters on `Job` model (`isPaid`, `isUnpaid`, `isWalkIn`, `isCredit`, `isCod`).
+   - Integrated a 2-way `SegmentedButton` in `CompleteJobForm` for unpaid orders (`💵 รับเงินปลายทาง (COD)` vs `📝 ลูกค้าลงบัญชี`). COD prompts cash/transfer inputs and PromptPay QR, while Credit emphasizes physical signature on receipt and preserves customer ledger debt.
+   - Smart defaults: Walk-in customers default to COD; account customers default to Credit.
+   - Forwards `collectedCod` to POS Backend `/jobs/complete` ensuring accurate ledger settlements and Telegram notifications.
+2. **Unified Clear Payment Badges Across App:**
+   - Fixed `job_detail_items.dart` to stop unconditionally showing red COD label on paid/credit orders.
+   - Added distinct badges in `driver_view.dart`, `pickup_job_card.dart`, and `job_status_card.dart` distinguishing paid vs credit pickup and delivery jobs.
+3. **Moved Driver QR to Job Completion Workflow (`CompleteJobForm`):**
+   - Removed stand-alone "QR รับเงิน" card from `main_dashboard.dart`.
+   - Added integrated "📱 แสดง QR พร้อมเพย์รับเงิน" button inside `complete_job_form.dart` for COD deliveries.
+4. **Dynamic PromptPay Amount Locking & Split Payment Support:**
+   - Fixed `driver_qr_screen.dart` to ensure EMVCo Tag 54 amount locking is active whenever an amount is provided.
+   - Added interactive split-payment input allowing drivers to split COD between PromptPay transfer and cash, displaying real-time cash balance required.
+5. **Dispatch & Departure GPS Association (`JobProvider`):**
+   - Enriched `/gps/update_job` during job departure approval with full order metadata for backend arrival detection.
+
+---
 
 ## [2026-08-31] Full System Bug Audit, 13 Vulnerabilities Resolved & Safety Backup Architecture / แก้ไขข้อบกพร่องทั้งระบบ 13 จุด พร้อมระบบจุดเซฟและกฎความปลอดภัยสูงสุด
 

@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -120,7 +120,7 @@ class ChatApiService {
 
   // ── 5. Connect SSE Stream (Real-Time Incoming Events) ───────────────────
   Stream<Map<String, dynamic>> connectSseStream({
-    String channel = 'general',
+    String channel = 'all',
   }) async* {
     closeSse();
     _activeSseClient = http.Client();

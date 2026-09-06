@@ -1,71 +1,140 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:s_link/core/services/notification_service.dart';
+import 'package:s_link/features/auth/models/user_role.dart';
 import 'package:s_link/features/chat/models/chat_message.dart';
 import 'package:s_link/features/chat/services/chat_api_service.dart';
 
 class ChatProvider with ChangeNotifier {
   final ChatApiService _api = ChatApiService();
 
-  List<ChatMessage> _messages = [];
-  bool _isLoading = false;
+  String _activeChannel = 'general';
+  final Map<String, List<ChatMessage>> _channelMessages = {
+    'general': [],
+    'logistics': [],
+    'storefront': [],
+  };
+  final Map<String, int> _channelUnreadCounts = {
+    'general': 0,
+    'logistics': 0,
+    'storefront': 0,
+  };
+  final Map<String, bool> _channelLoading = {};
+
   bool _isSending = false;
   bool _isConnected = false;
-  int _unreadCount = 0;
   bool _isChatOpen = false;
+
+  String? _myUserId;
+  UserRole? _myRole;
 
   StreamSubscription? _sseSub;
   Timer? _reconnectTimer;
 
-  // Getters
-  List<ChatMessage> get messages => _messages;
-  bool get isLoading => _isLoading;
+  // ── Getters ──────────────────────────────────────────────────────────────
+  String get activeChannel => _activeChannel;
+  List<ChatMessage> get messages => _channelMessages[_activeChannel] ?? [];
+  bool get isLoading => _channelLoading[_activeChannel] ?? false;
   bool get isSending => _isSending;
   bool get isConnected => _isConnected;
-  int get unreadCount => _unreadCount;
   bool get isChatOpen => _isChatOpen;
 
+  int get totalUnreadCount =>
+      _channelUnreadCounts.values.fold(0, (sum, count) => sum + count);
+  int get unreadCount => totalUnreadCount;
+  int unreadCountFor(String channel) => _channelUnreadCounts[channel] ?? 0;
+
   ChatProvider() {
-    loadMessages();
+    _resolveUserFromPrefs();
+    loadMessages(channel: 'general');
     startSseListener();
+  }
+
+  Future<void> _resolveUserFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('jwt_token');
+      if (token != null && token.isNotEmpty) {
+        final parts = token.split('.');
+        if (parts.length == 3) {
+          final payload = jsonDecode(
+              utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+          _myUserId = payload['id']?.toString();
+          final roleStr = payload['role']?.toString().toUpperCase() ?? '';
+          if (roleStr == 'ADMIN') {
+            _myRole = UserRole.admin;
+          } else if (roleStr == 'HR') {
+            _myRole = UserRole.hr;
+          } else if (roleStr == 'DRIVER') {
+            _myRole = UserRole.driver;
+          } else if (roleStr == 'REQUESTER' || roleStr == 'CASHIER') {
+            _myRole = UserRole.requester;
+          } else if (roleStr == 'GAS_STATION') {
+            _myRole = UserRole.gasStation;
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  void updateCurrentUser({required String userId, UserRole? role}) {
+    _myUserId = userId;
+    _myRole = role;
+    notifyListeners();
   }
 
   void setChatOpen(bool open) {
     _isChatOpen = open;
     if (open) {
-      _unreadCount = 0;
+      _channelUnreadCounts[_activeChannel] = 0;
     }
     notifyListeners();
   }
 
-  void markAsRead() {
-    _unreadCount = 0;
+  void setActiveChannel(String channel) {
+    if (_activeChannel == channel) return;
+    _activeChannel = channel;
+    _channelUnreadCounts[channel] = 0;
+    if ((_channelMessages[channel] ?? []).isEmpty) {
+      loadMessages(channel: channel);
+    }
+    notifyListeners();
+  }
+
+  void markAsRead([String? channel]) {
+    final target = channel ?? _activeChannel;
+    _channelUnreadCounts[target] = 0;
     notifyListeners();
   }
 
   // ── 1. Load Message History ──────────────────────────────────────────────
-  Future<void> loadMessages({bool refresh = false}) async {
-    if (_isLoading) return;
-    _isLoading = true;
+  Future<void> loadMessages({String? channel, bool refresh = false}) async {
+    final target = channel ?? _activeChannel;
+    if (_channelLoading[target] == true) return;
+    _channelLoading[target] = true;
     if (refresh) notifyListeners();
 
     try {
-      final fetched = await _api.getMessages(channel: 'general', limit: 60);
-      _messages = fetched;
+      final fetched = await _api.getMessages(channel: target, limit: 60);
+      _channelMessages[target] = fetched;
     } catch (e) {
-      debugPrint('⚠️ [ChatProvider/loadMessages] Error: $e');
+      debugPrint('⚠️ [ChatProvider/loadMessages] Error on $target: $e');
     } finally {
-      _isLoading = false;
+      _channelLoading[target] = false;
       notifyListeners();
     }
   }
 
   // ── 2. Real-Time SSE Listener & Auto-Reconnect ───────────────────────────
+  // ── 2. Real-Time SSE Listener & Auto-Reconnect ───────────────────────────
   void startSseListener() {
     _sseSub?.cancel();
     _reconnectTimer?.cancel();
 
-    _sseSub = _api.connectSseStream(channel: 'general').listen(
+    _sseSub = _api.connectSseStream(channel: 'all').listen(
       (event) {
         _isConnected = true;
         _handleSseEvent(event);
@@ -100,12 +169,26 @@ class ChatProvider with ChangeNotifier {
       final rawMsg = event['message'];
       if (rawMsg is Map<String, dynamic>) {
         final newMsg = ChatMessage.fromJson(rawMsg);
-        // Avoid duplicate
-        final exists = _messages.any((m) => m.id == newMsg.id && m.id > 0);
+        final ch = newMsg.channelId.isNotEmpty ? newMsg.channelId : 'general';
+
+        // Check if current user has permission to see this channel
+        if (!_isChannelPermitted(ch, _myRole)) return;
+
+        final list = _channelMessages.putIfAbsent(ch, () => []);
+        final exists = list.any((m) => m.id == newMsg.id && m.id > 0);
         if (!exists) {
-          _messages.add(newMsg);
-          if (!_isChatOpen) {
-            _unreadCount++;
+          list.add(newMsg);
+
+          final isLookingAtThisChannel = _isChatOpen && _activeChannel == ch;
+          if (!isLookingAtThisChannel) {
+            _channelUnreadCounts[ch] = (_channelUnreadCounts[ch] ?? 0) + 1;
+
+            // Trigger Heads-up popup notification with sound if sent by someone else
+            final myUid = _myUserId ?? '';
+            final isFromMe = (myUid.isNotEmpty && newMsg.senderId == myUid);
+            if (!isFromMe) {
+              _showChatHeadsUpNotification(newMsg, ch);
+            }
           }
         }
       }
@@ -115,17 +198,56 @@ class ChatProvider with ChangeNotifier {
       final approvedByName = event['approved_by_name']?.toString();
 
       if (messageId != null) {
-        final idx = _messages.indexWhere((m) => m.id == messageId);
-        if (idx != -1) {
-          final old = _messages[idx];
-          final updatedMeta = Map<String, dynamic>.from(old.metadata ?? {});
-          if (status != null) updatedMeta['status'] = status;
-          if (approvedByName != null) updatedMeta['approved_by_name'] = approvedByName;
-
-          _messages[idx] = old.copyWith(metadata: updatedMeta);
+        for (final entry in _channelMessages.entries) {
+          final list = entry.value;
+          final idx = list.indexWhere((m) => m.id == messageId);
+          if (idx != -1) {
+            final old = list[idx];
+            final updatedMeta = Map<String, dynamic>.from(old.metadata ?? {});
+            if (status != null) updatedMeta['status'] = status;
+            if (approvedByName != null) {
+              updatedMeta['approved_by_name'] = approvedByName;
+            }
+            list[idx] = old.copyWith(metadata: updatedMeta);
+          }
         }
       }
     }
+  }
+
+  void _showChatHeadsUpNotification(ChatMessage msg, String channel) {
+    String chPrefix = '📢 [แชทรวม]';
+    if (channel == 'logistics') chPrefix = '🚚 [แชทหลังบ้าน]';
+    if (channel == 'storefront') chPrefix = '🏪 [แชทหน้าบ้าน]';
+
+    String preview = msg.content;
+    if (msg.isImage) {
+      preview = '📷 ส่งรูปภาพ';
+    } else if (msg.isLeaveRequest) {
+      preview = '📝 ขอลางาน: ${msg.content}';
+    }
+
+    NotificationService.showLocalNotification(
+      title: '$chPrefix ${msg.senderName}',
+      body: preview,
+      bypassWorkingHours: true, // Always sound for chat messages!
+      id: msg.id > 0 ? msg.id : (DateTime.now().millisecondsSinceEpoch % 100000),
+      payload: 'chat_$channel',
+    );
+  }
+
+  bool _isChannelPermitted(String channel, UserRole? role) {
+    if (channel == 'general') return true;
+    if (role == null || role == UserRole.admin || role == UserRole.hr) {
+      return true;
+    }
+    if (channel == 'logistics') {
+      return role == UserRole.driver;
+    }
+    if (channel == 'storefront') {
+      return role == UserRole.requester;
+    }
+    return false;
   }
 
   // ── 3. Send Text Message ─────────────────────────────────────────────────
@@ -134,14 +256,17 @@ class ChatProvider with ChangeNotifier {
     required String senderId,
     required String senderName,
     required String senderRole,
+    String? channelId,
   }) async {
     if (content.trim().isEmpty) return false;
     _isSending = true;
     notifyListeners();
 
+    final targetChannel = channelId ?? _activeChannel;
+
     try {
       final sent = await _api.sendMessage(
-        channelId: 'general',
+        channelId: targetChannel,
         senderId: senderId,
         senderName: senderName,
         senderRole: senderRole,
@@ -150,9 +275,10 @@ class ChatProvider with ChangeNotifier {
       );
 
       if (sent != null) {
-        final exists = _messages.any((m) => m.id == sent.id);
+        final list = _channelMessages.putIfAbsent(targetChannel, () => []);
+        final exists = list.any((m) => m.id == sent.id);
         if (!exists) {
-          _messages.add(sent);
+          list.add(sent);
         }
         return true;
       }
@@ -173,9 +299,12 @@ class ChatProvider with ChangeNotifier {
     required String senderName,
     required String senderRole,
     String? caption,
+    String? channelId,
   }) async {
     _isSending = true;
     notifyListeners();
+
+    final targetChannel = channelId ?? _activeChannel;
 
     try {
       final imageUrl = await _api.uploadChatImage(imageFile, senderId);
@@ -184,19 +313,21 @@ class ChatProvider with ChangeNotifier {
       }
 
       final sent = await _api.sendMessage(
-        channelId: 'general',
+        channelId: targetChannel,
         senderId: senderId,
         senderName: senderName,
         senderRole: senderRole,
         messageType: 'image',
         content: imageUrl,
-        metadata: caption != null && caption.isNotEmpty ? {'caption': caption} : null,
+        metadata:
+            caption != null && caption.isNotEmpty ? {'caption': caption} : null,
       );
 
       if (sent != null) {
-        final exists = _messages.any((m) => m.id == sent.id);
+        final list = _channelMessages.putIfAbsent(targetChannel, () => []);
+        final exists = list.any((m) => m.id == sent.id);
         if (!exists) {
-          _messages.add(sent);
+          list.add(sent);
         }
         return true;
       }
@@ -221,26 +352,33 @@ class ChatProvider with ChangeNotifier {
     required String senderId,
     required String senderName,
     required String senderRole,
+    String? channelId,
   }) async {
     _isSending = true;
     notifyListeners();
 
+    final targetChannel = channelId ?? _activeChannel;
+
     try {
-      final cleanReason = reason.trim().isEmpty ? _formatLeaveType(leaveType) : reason.trim();
+      final cleanReason =
+          reason.trim().isEmpty ? _formatLeaveType(leaveType) : reason.trim();
       final meta = {
         'leave_type': leaveType,
         'leave_format': leaveFormat,
-        'start_date': "${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}",
-        'end_date': "${endDate.year}-${endDate.month.toString().padLeft(2, '0')}-${endDate.day.toString().padLeft(2, '0')}",
+        'start_date':
+            "${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}",
+        'end_date':
+            "${endDate.year}-${endDate.month.toString().padLeft(2, '0')}-${endDate.day.toString().padLeft(2, '0')}",
         'total_days': totalDays,
         'reason': cleanReason,
         'status': 'PENDING',
       };
 
-      final contentSummary = 'ขอลางาน: ${_formatLeaveType(leaveType)} $totalDays วัน (${meta['start_date']})';
+      final contentSummary =
+          'ขอลางาน: ${_formatLeaveType(leaveType)} $totalDays วัน (${meta['start_date']})';
 
       final sent = await _api.sendMessage(
-        channelId: 'general',
+        channelId: targetChannel,
         senderId: senderId,
         senderName: senderName,
         senderRole: senderRole,
@@ -250,9 +388,10 @@ class ChatProvider with ChangeNotifier {
       );
 
       if (sent != null) {
-        final exists = _messages.any((m) => m.id == sent.id);
+        final list = _channelMessages.putIfAbsent(targetChannel, () => []);
+        final exists = list.any((m) => m.id == sent.id);
         if (!exists) {
-          _messages.add(sent);
+          list.add(sent);
         }
         return true;
       }
@@ -282,16 +421,19 @@ class ChatProvider with ChangeNotifier {
       );
 
       if (success) {
-        // Optimistic update
-        final idx = _messages.indexWhere((m) => m.id == messageId);
-        if (idx != -1) {
-          final old = _messages[idx];
-          final updatedMeta = Map<String, dynamic>.from(old.metadata ?? {});
-          updatedMeta['status'] = action;
-          updatedMeta['approved_by_name'] = approverName;
-          _messages[idx] = old.copyWith(metadata: updatedMeta);
-          notifyListeners();
+        // Optimistic update across all channels
+        for (final entry in _channelMessages.entries) {
+          final list = entry.value;
+          final idx = list.indexWhere((m) => m.id == messageId);
+          if (idx != -1) {
+            final old = list[idx];
+            final updatedMeta = Map<String, dynamic>.from(old.metadata ?? {});
+            updatedMeta['status'] = action;
+            updatedMeta['approved_by_name'] = approverName;
+            list[idx] = old.copyWith(metadata: updatedMeta);
+          }
         }
+        notifyListeners();
         return true;
       }
       return false;

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:s_link/features/auth/models/user_role.dart';
 import 'package:s_link/features/auth/providers/auth_provider.dart';
 import 'package:s_link/features/chat/models/chat_message.dart';
 import 'package:s_link/features/chat/providers/chat_provider.dart';
@@ -185,7 +186,52 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthenticationProvider>(context);
     final chat = Provider.of<ChatProvider>(context);
-    final myUid = auth.currentUser?.uid ?? '';
+    final user = auth.currentUser;
+    final myUid = user?.uid ?? '';
+    final userRole = user?.role;
+
+    if (user != null) {
+      chat.updateCurrentUser(userId: myUid, role: userRole);
+    }
+
+    // Determine available channels based on role
+    final List<Map<String, dynamic>> availableChannels = [
+      {
+        'id': 'general',
+        'label': 'แชทรวม',
+        'icon': Icons.campaign_rounded,
+      },
+    ];
+
+    if (userRole == UserRole.admin || userRole == UserRole.hr || userRole == UserRole.driver) {
+      availableChannels.add({
+        'id': 'logistics',
+        'label': 'แชทหลังบ้าน',
+        'icon': Icons.local_shipping_rounded,
+      });
+    }
+
+    if (userRole == UserRole.admin || userRole == UserRole.hr || userRole == UserRole.requester) {
+      availableChannels.add({
+        'id': 'storefront',
+        'label': 'แชทหน้าบ้าน',
+        'icon': Icons.storefront_rounded,
+      });
+    }
+
+    // Fallback if current active channel is not permitted
+    if (availableChannels.isNotEmpty && !availableChannels.any((c) => c['id'] == chat.activeChannel)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        chat.setActiveChannel(availableChannels.first['id'] as String);
+      });
+    }
+
+    String activeChannelTitle = 'แชทรวม';
+    if (chat.activeChannel == 'logistics') {
+      activeChannelTitle = 'แชทหลังบ้าน (ขนส่ง)';
+    } else if (chat.activeChannel == 'storefront') {
+      activeChannelTitle = 'แชทหน้าบ้าน (หน้าร้าน)';
+    }
 
     // Scroll to bottom when new messages arrive
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -201,7 +247,7 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('ห้องแชททีมงาน ส.บริการ', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            Text(activeChannelTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             Row(
               children: [
                 Container(
@@ -234,6 +280,78 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
       ),
       body: Column(
         children: [
+          // ── Channel Selector Tabs (if more than 1 channel available) ───
+          if (availableChannels.length > 1)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              color: Colors.white,
+              child: Row(
+                children: availableChannels.map((ch) {
+                  final chId = ch['id'] as String;
+                  final isSelected = chat.activeChannel == chId;
+                  final unread = chat.unreadCountFor(chId);
+
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: InkWell(
+                        onTap: () => chat.setActiveChannel(chId),
+                        borderRadius: BorderRadius.circular(12),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          decoration: BoxDecoration(
+                            color: isSelected ? Colors.indigo : Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isSelected ? Colors.indigo : Colors.grey.shade300,
+                              width: 1.2,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                ch['icon'] as IconData,
+                                size: 16,
+                                color: isSelected ? Colors.white : Colors.grey.shade700,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  ch['label'] as String,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                    color: isSelected ? Colors.white : Colors.grey.shade800,
+                                  ),
+                                ),
+                              ),
+                              if (unread > 0) ...[
+                                const SizedBox(width: 4),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: Colors.redAccent,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    unread > 99 ? '99+' : '$unread',
+                                    style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
           // ── Messages List ──────────────────────────────────────────────
           Expanded(
             child: chat.isLoading && chat.messages.isEmpty
@@ -353,11 +471,11 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
                             maxLines: 4,
                             textInputAction: TextInputAction.send,
                             onSubmitted: (_) => _handleSendText(),
-                            decoration: const InputDecoration(
-                              hintText: 'พิมพ์ข้อความคุยกับทีม...',
+                            decoration: InputDecoration(
+                              hintText: 'พิมพ์ข้อความใน $activeChannelTitle...',
                               border: InputBorder.none,
                               isDense: true,
-                              contentPadding: EdgeInsets.symmetric(vertical: 10),
+                              contentPadding: const EdgeInsets.symmetric(vertical: 10),
                             ),
                           ),
                         ),

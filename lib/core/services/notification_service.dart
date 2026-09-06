@@ -70,9 +70,14 @@ class NotificationService {
   }
 
   // 2. แสดงแจ้งเตือน (Show Notification)
-  static Future<void> showLocalNotification(
-      {String? title, String? body}) async {
-    if (!isWorkingHours()) return;
+  static Future<void> showLocalNotification({
+    String? title,
+    String? body,
+    bool bypassWorkingHours = false,
+    String? payload,
+    int? id,
+  }) async {
+    if (!bypassWorkingHours && !isWorkingHours()) return;
 
     final prefs = await SharedPreferences.getInstance();
     final soundName =
@@ -88,6 +93,7 @@ class NotificationService {
       importance: Importance.max,
       priority: Priority.high,
       playSound: true,
+      enableVibration: true,
       sound: RawResourceAndroidNotificationSound(soundName),
     );
 
@@ -100,11 +106,14 @@ class NotificationService {
     final NotificationDetails platformDetails = NotificationDetails(
         android: androidDetails, iOS: iosDetails, linux: linuxDetails);
 
+    final notifId = id ?? (DateTime.now().millisecondsSinceEpoch % 100000);
+
     await _localNotifications.show(
-      id: 0,
+      id: notifId,
       title: title ?? 'Notification',
       body: body ?? '',
       notificationDetails: platformDetails,
+      payload: payload,
     );
   }
 
