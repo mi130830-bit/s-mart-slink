@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:s_link/features/chat/models/chat_message.dart';
@@ -226,13 +226,14 @@ class ChatProvider with ChangeNotifier {
     notifyListeners();
 
     try {
+      final cleanReason = reason.trim().isEmpty ? _formatLeaveType(leaveType) : reason.trim();
       final meta = {
         'leave_type': leaveType,
         'leave_format': leaveFormat,
         'start_date': "${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}",
         'end_date': "${endDate.year}-${endDate.month.toString().padLeft(2, '0')}-${endDate.day.toString().padLeft(2, '0')}",
         'total_days': totalDays,
-        'reason': reason,
+        'reason': cleanReason,
         'status': 'PENDING',
       };
 
