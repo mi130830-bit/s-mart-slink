@@ -165,24 +165,6 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
     );
   }
 
-  String _formatRoleTag(String role) {
-    switch (role.toLowerCase()) {
-      case 'admin':
-        return 'แอดมิน';
-      case 'hr':
-        return 'HR';
-      case 'driver':
-        return 'คนขับรถ';
-      case 'requester':
-        return 'หัวหน้างาน';
-      case 'cashier':
-        return 'แคชเชียร์';
-      case 'system':
-        return 'ระบบ';
-      default:
-        return 'ทีมงาน';
-    }
-  }
 
   Color _roleColor(String role) {
     switch (role.toLowerCase()) {
@@ -463,26 +445,9 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
                 if (!isMe)
                   Padding(
                     padding: const EdgeInsets.only(left: 4, bottom: 4),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          msg.senderName,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: roleColor.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            _formatRoleTag(msg.senderRole),
-                            style: TextStyle(fontSize: 10, color: roleColor, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      msg.senderName,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                     ),
                   ),
 
