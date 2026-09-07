@@ -29,7 +29,9 @@ class JobStatusCard extends StatelessWidget {
       icon = Icons.check_circle;
     } else if (isPickup) {
       cardColor = Colors.purple.shade800;
-      text = (job.details?.isNotEmpty == true) ? job.details! : 'งานรับสินค้าที่ร้าน';
+      text = job.isCredit
+          ? '📦 ลูกค้ารับเองที่ร้าน (ลงบัญชี)'
+          : '📦 ลูกค้ารับเองที่ร้าน (ชำระเงินแล้ว)';
       icon = Icons.storefront;
     } else if (!job.isDepartureApproved) {
       cardColor = Colors.purple.shade800;

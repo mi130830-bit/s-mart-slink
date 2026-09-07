@@ -71,7 +71,7 @@ class WorkLogSyncService {
           'logs': toSync.map((log) => {
             'sync_id': log.syncId,
             'deliverer_id': log.delivererId,
-            'logged_at': log.loggedAt?.toIso8601String(),
+            'logged_at': _formatDateTime(log.loggedAt),
             'items': log.items?.map((item) => {
               'description': item.description,
               'quantity': item.quantity,
@@ -120,6 +120,11 @@ class WorkLogSyncService {
   /// Downloads the POS-confirmed history without overwriting local logs that
   /// are still waiting to be sent. Returns names keyed by log sync ID for UI.
   Future<Map<String, String>> syncDownWorkLogs() async {
+    // Proactively flush any locally pending logs up to server first
+    try {
+      await syncPendingLogs();
+    } catch (_) {}
+
     final delivererNames = <String, String>{};
     try {
       final isar = await _isarService.db;
@@ -196,5 +201,17 @@ class WorkLogSyncService {
         .isDeletedEqualTo(false)
         .sortByLoggedAtDesc()
         .watch(fireImmediately: true);
+  }
+
+  String? _formatDateTime(DateTime? dt) {
+    if (dt == null) return null;
+    final local = dt.toLocal();
+    final y = local.year.toString().padLeft(4, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final d = local.day.toString().padLeft(2, '0');
+    final h = local.hour.toString().padLeft(2, '0');
+    final min = local.minute.toString().padLeft(2, '0');
+    final s = local.second.toString().padLeft(2, '0');
+    return '$y-$m-$d $h:$min:$s';
   }
 }

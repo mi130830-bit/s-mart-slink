@@ -63,7 +63,7 @@ class _WarehousePriceScreenState extends State<WarehousePriceScreen> {
   Future<void> _loadCategories() async {
     setState(() => _catLoading = true);
     try {
-      final cats = await _repo.getCategories(warehouseOnly: true);
+      final cats = await _repo.getCategories(warehouseOnly: false);
       if (mounted) setState(() => _categories = cats);
     } finally {
       if (mounted) setState(() => _catLoading = false);
@@ -79,7 +79,7 @@ class _WarehousePriceScreenState extends State<WarehousePriceScreen> {
     });
     try {
       final id = int.tryParse(cat['id']?.toString() ?? '0') ?? 0;
-      final products = await _repo.getProductsByCategory(id, warehouseOnly: true);
+      final products = await _repo.getProductsByCategory(id, warehouseOnly: false);
       if (mounted) setState(() => _categoryProducts = products);
     } finally {
       if (mounted) setState(() => _catProductsLoading = false);
@@ -110,7 +110,7 @@ class _WarehousePriceScreenState extends State<WarehousePriceScreen> {
       _selectedProduct = null;
     });
     try {
-      final results = await _repo.getAllProducts(searchTerm: q, warehouseOnly: true);
+      final results = await _repo.getAllProducts(searchTerm: q, warehouseOnly: false);
       if (!mounted) return;
       final ranked = _rankByDimension(results, q);
       if (ranked.isEmpty) {
@@ -163,6 +163,12 @@ class _WarehousePriceScreenState extends State<WarehousePriceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(
+        title: const Text('เช็คราคาสินค้า'),
+        backgroundColor: Colors.deepOrange,
+        foregroundColor: Colors.white,
+        elevation: 1,
+      ),
       backgroundColor: Colors.grey.shade50,
       body: _selectedProduct != null
           ? _buildProductDetail(_selectedProduct!)

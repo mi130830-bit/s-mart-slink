@@ -72,12 +72,19 @@ class PickupJobCard extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: Colors.purple,
+                          color: job.isCredit
+                              ? Colors.indigo.shade700
+                              : Colors.purple,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Text(
-                          'รับเอง',
-                          style: TextStyle(color: Colors.white, fontSize: 12),
+                        child: Text(
+                          job.isCredit
+                              ? 'รับเอง (ลงบัญชี)'
+                              : 'รับเอง (จ่ายแล้ว)',
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold),
                         ),
                       ),
                       const SizedBox(height: 6),

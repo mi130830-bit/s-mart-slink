@@ -437,19 +437,12 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     );
   }
 
-  bool _isCodJob(Job job) {
-    final method = job.paymentMethod?.trim().toLowerCase();
-    return job.price != null &&
-        job.price! > 0 &&
-        (method == null || method.isEmpty || method == 'credit');
-  }
-
   Widget _buildCompleteButton(
     Job job, {
     bool canCompleteWithoutDepartureApproval = false,
   }) {
     final bool isApproved = job.isDepartureApproved;
-    final bool hasCod = _isCodJob(job);
+    final bool isUnpaid = job.isUnpaid;
     final bool canComplete = isApproved || canCompleteWithoutDepartureApproval;
 
     return SizedBox(
@@ -464,17 +457,17 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                     MaterialPageRoute(
                         builder: (_) => CompleteJobForm(job: job)));
               },
-        icon: Icon(hasCod ? Icons.payments : Icons.check_circle_outline),
+        icon: Icon(isUnpaid ? Icons.payments : Icons.check_circle_outline),
         label: Text(
             !canComplete
                 ? 'รอ Admin อนุมัติการออกรถ'
-                : hasCod
-                    ? 'ปิดงาน + รับเงินสด (COD)'
-                    : 'ปิดงาน / ส่งหลักฐาน',
+                : isUnpaid
+                    ? 'ปิดงาน / จัดการยอดเงิน'
+                    : 'ปิดงาน / ส่งมอบสินค้า',
             style: const TextStyle(fontSize: 18)),
         style: ElevatedButton.styleFrom(
             backgroundColor: canComplete
-                ? (hasCod ? Colors.orange.shade700 : Colors.red)
+                ? (isUnpaid ? Colors.orange.shade700 : Colors.green)
                 : Colors.grey,
             foregroundColor: Colors.white),
       ),

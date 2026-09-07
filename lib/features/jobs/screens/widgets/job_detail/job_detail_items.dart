@@ -89,10 +89,43 @@ class JobDetailItems extends StatelessWidget {
             if (job.price != null && job.price! > 0) ...[
               const SizedBox(height: 10),
               const Divider(),
-              Text(
-                'ยอดเก็บเงิน (COD): ฿${job.price!.toStringAsFixed(2)}',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.red),
-              ),
+              if (job.isPaid) ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'ยอดบิล (ชำระเงินแล้ว):',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.green),
+                    ),
+                    Text(
+                      '฿${job.price!.toStringAsFixed(2)}',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.green),
+                    ),
+                  ],
+                ),
+              ] else ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      job.isWalkIn ? 'ยอดรอเก็บเงินปลายทาง (COD):' : 'ยอดบิลรอจัดการ (COD/ลงบัญชี):',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: job.isWalkIn ? Colors.red.shade700 : Colors.orange.shade800,
+                      ),
+                    ),
+                    Text(
+                      '฿${job.price!.toStringAsFixed(2)}',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: job.isWalkIn ? Colors.red.shade700 : Colors.orange.shade800,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
             if (job.billImageUrl != null) ...[
               const SizedBox(height: 10),

@@ -172,14 +172,9 @@ class _DriverQrScreenState extends State<DriverQrScreen>
     try {
       final jobProvider = Provider.of<JobProvider>(context);
       return jobProvider.driverAssignedJobs.where((job) {
-        final method = job.paymentMethod?.trim().toLowerCase();
-        final hasCod = job.price != null &&
-            job.price! > 0 &&
-            (method == null ||
-                method.isEmpty ||
-                method == 'credit' ||
-                method == 'cod');
-        return job.isDepartureApproved && job.status != 'completed' && hasCod;
+        return job.isDepartureApproved &&
+            job.status != 'completed' &&
+            job.isUnpaid;
       }).toList();
     } catch (e) {
       debugPrint('DriverQrScreen: Cannot read assigned COD jobs: $e');
@@ -213,15 +208,17 @@ class _DriverQrScreenState extends State<DriverQrScreen>
   bool get _showStaticQr =>
       _config != null && _config!.isStatic && !_forceDynamic;
 
+  bool get _isAmountLocked =>
+      !_showStaticQr && (effectiveQrAmount != null && effectiveQrAmount! > 0);
+
   double? get effectiveCodAmount => _getEffectiveCodData(context).amount;
   String? get effectiveCustomerName =>
       _getEffectiveCodData(context).customerName;
   double? get effectiveQrAmount => _customQrAmount ?? effectiveCodAmount;
   String? get currentQrPayload {
     final qrAmount = effectiveQrAmount;
-    final hasAmount = qrAmount != null && qrAmount > 0;
     if (_config == null || _config!.promptPayId.isEmpty) return null;
-    final lockAmount = _forceDynamic && hasAmount;
+    final lockAmount = _isAmountLocked;
     return PromptPayHelper.generatePayload(
       _config!.promptPayId,
       amount: lockAmount ? qrAmount : null,
@@ -545,39 +542,64 @@ class _DriverQrScreenState extends State<DriverQrScreen>
           // --- ยอดเงิน ---
           if (hasCod) ...[
             const SizedBox(height: 12),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-              decoration: BoxDecoration(
-                color: _forceDynamic
-                    ? Colors.tealAccent.withValues(alpha: 0.15)
-                    : Colors.white.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(50),
-                border: Border.all(
-                  color: _forceDynamic ? Colors.tealAccent : Colors.white24,
-                  width: 1.5,
+            GestureDetector(
+              onTap: _editQrAmount,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                decoration: BoxDecoration(
+                  color: _isAmountLocked
+                      ? Colors.tealAccent.withValues(alpha: 0.15)
+                      : Colors.white.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(50),
+                  border: Border.all(
+                    color: _isAmountLocked ? Colors.tealAccent : Colors.white24,
+                    width: 1.5,
+                  ),
                 ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    _forceDynamic ? Icons.lock : Icons.lock_open,
-                    color: _forceDynamic ? Colors.tealAccent : Colors.white54,
-                    size: 16,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    _forceDynamic
-                        ? '฿ ${effectiveQrAmount!.toStringAsFixed(2)} (ล็อคยอดแล้ว)'
-                        : '฿ ${effectiveCodAmount!.toStringAsFixed(2)} (กรอกยอดเอง)',
-                    style: TextStyle(
-                      color: _forceDynamic ? Colors.tealAccent : Colors.white70,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _isAmountLocked ? Icons.lock : Icons.lock_open,
+                          color: _isAmountLocked
+                              ? Colors.tealAccent
+                              : Colors.white54,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _isAmountLocked
+                              ? '฿ ${effectiveQrAmount!.toStringAsFixed(2)} (ล็อคยอดแล้ว)'
+                              : '฿ ${effectiveCodAmount!.toStringAsFixed(2)} (กรอกยอดเอง)',
+                          style: TextStyle(
+                            color: _isAmountLocked
+                                ? Colors.tealAccent
+                                : Colors.white70,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.edit,
+                            color: Colors.white70, size: 14),
+                      ],
                     ),
-                  ),
-                ],
+                    if (_customQrAmount != null &&
+                        effectiveCodAmount != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'ยอด COD รวม ฿${effectiveCodAmount!.toStringAsFixed(2)} • เก็บเงินสดอีก ฿${(effectiveCodAmount! - effectiveQrAmount!).clamp(0, double.infinity).toStringAsFixed(2)}',
+                        style: const TextStyle(
+                            color: Colors.amberAccent, fontSize: 12),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -589,7 +611,6 @@ class _DriverQrScreenState extends State<DriverQrScreen>
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
             child: Column(
               children: [
-                // ปุ่มสลับ Mode — มีได้หลายกรณี
                 if (hasCod && _config != null && _config!.hasDynamic) ...[
                   SizedBox(
                     width: double.infinity,
@@ -599,7 +620,7 @@ class _DriverQrScreenState extends State<DriverQrScreen>
                       label: Text(
                         _customQrAmount == null
                             ? 'แก้ไขยอด QR / แบ่งจ่ายเงินสด'
-                            : 'ยอด QR ${effectiveQrAmount!.toStringAsFixed(2)} บาท (แก้ไข)',
+                            : 'แก้ใหม่ (ยอด QR ฿${effectiveQrAmount!.toStringAsFixed(2)})',
                       ),
                       style: FilledButton.styleFrom(
                         backgroundColor: Colors.teal,
@@ -607,39 +628,46 @@ class _DriverQrScreenState extends State<DriverQrScreen>
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        setState(() => _forceDynamic = !_forceDynamic);
-                        setState(() {});
-                      },
-                      icon: Icon(
-                        _forceDynamic
-                            ? (_config!.isStatic
-                                ? Icons.image
-                                : Icons.lock_open)
-                            : Icons.lock,
-                        size: 18,
-                      ),
-                      label: Text(
-                        _forceDynamic
-                            ? (_config!.isStatic
-                                ? 'กลับไปใช้รูป QR จากร้าน'
-                                : 'ปลดล็อคยอด (ลูกค้ากรอกเอง)')
-                            : 'ล็อคยอด ${effectiveQrAmount!.toStringAsFixed(2)} บาทใน QR',
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.tealAccent,
-                        side: const BorderSide(color: Colors.tealAccent),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                  if (_customQrAmount != null) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          setState(() => _customQrAmount = null);
+                        },
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: Text(
+                          'รีเซ็ตกลับเป็นยอดเต็ม (฿${effectiveCodAmount!.toStringAsFixed(2)})',
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white70,
+                          side: const BorderSide(color: Colors.white30),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
                       ),
                     ),
-                  ),
+                  ],
+                  if (widget.codAmount != null) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          Navigator.pop(context, effectiveQrAmount);
+                        },
+                        icon: const Icon(Icons.check_circle),
+                        label: Text(
+                          'บันทึกยอดโอนนี้ (฿${effectiveQrAmount!.toStringAsFixed(2)})',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.green.shade700,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                 ],
 
@@ -647,11 +675,11 @@ class _DriverQrScreenState extends State<DriverQrScreen>
                 Text(
                   _showStaticQr
                       ? '💡 QR นี้คงที่ ลูกค้าต้องกรอกยอดเองในแอปธนาคาร'
-                      : _forceDynamic
-                          ? '⚠️ QR ล็อคยอดแล้ว ลูกค้าไม่ต้องกรอกตัวเลข'
+                      : _isAmountLocked
+                          ? '🔒 QR ล็อคยอดแล้ว ลูกค้าสแกนจ่ายได้ทันที ไม่ต้องกรอกตัวเลข'
                           : '💡 ลูกค้าต้องกรอกยอดเองในแอปธนาคาร',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white38, fontSize: 12),
+                  style: const TextStyle(color: Colors.white54, fontSize: 12),
                 ),
               ],
             ),

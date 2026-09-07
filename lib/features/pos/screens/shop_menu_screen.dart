@@ -6,6 +6,8 @@ import 'package:s_link/features/pos/screens/cart_screen.dart';
 import 'package:s_link/features/pos/screens/price_check_screen.dart';
 import 'package:s_link/features/pos/screens/stock_check_screen.dart';
 import 'package:s_link/features/pos/screens/stock_receive_screen.dart';
+import 'package:s_link/features/pos/screens/paint_mixer_screen.dart';
+import 'package:s_link/features/pos/screens/po_scan_screen.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
 import 'package:s_link/features/settings/screens/pos_config_screen.dart';
 
@@ -169,7 +171,24 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                 color: Colors.orange,
                 onTap: () => _navigateTo(context, const PriceCheckScreen()),
               ),
+              const SizedBox(height: 20),
+              _buildMenuButton(
+                context,
+                title: 'ผสมสี (Paint Mixer AI)',
+                icon: Icons.palette,
+                color: Colors.indigo,
+                onTap: () => _navigateTo(context, const PaintMixerScreen()),
+              ),
               if (isAdmin) ...[
+                const SizedBox(height: 20),
+                _buildMenuButton(
+                  context,
+                  title: 'สแกนบิลรับเข้า (PO AI)',
+                  icon: Icons.document_scanner,
+                  color: Colors.teal.shade700,
+                  onTap: () =>
+                      _navigateTo(context, const PoScanScreen()),
+                ),
                 const SizedBox(height: 20),
                 _buildMenuButton(
                   context,

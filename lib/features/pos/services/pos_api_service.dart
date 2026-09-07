@@ -14,6 +14,7 @@ part 'extensions/pos_api_stock_extension.dart';
 part 'extensions/pos_api_job_extension.dart';
 part 'extensions/pos_api_line_extension.dart';
 part 'extensions/pos_api_config_extension.dart';
+part 'extensions/pos_api_paint_extension.dart';
 
 class PosApiService {
   static final PosApiService _instance = PosApiService._internal();
@@ -88,8 +89,8 @@ class PosApiService {
     }
   }
 
-  // Helper: Build Full URL
-  Future<Uri?> _buildUri(String path, [Map<String, String>? query]) async {
+  // Helper: Build Full URL (public for use by ChatApiService SSE)
+  Future<Uri?> buildUri(String path, [Map<String, String>? query]) async {
     final base = await getBaseUrl();
     if (base == null || base.isEmpty) return null;
 
@@ -151,7 +152,7 @@ class PosApiService {
     Duration timeout = const Duration(seconds: 10),
   }) async {
     try {
-      final uri = await _buildUri(path, query);
+      final uri = await buildUri(path, query);
       if (uri == null) throw Exception('Base URL not configured');
       final headers = <String, String>{
         if (body != null) 'Content-Type': 'application/json',
@@ -191,7 +192,7 @@ class PosApiService {
   // 1. Test Connection
   Future<bool> testConnection() async {
     try {
-      final uri = await _buildUri('/api/v1/health');
+      final uri = await buildUri('/api/v1/health');
       if (uri == null) return false;
 
       final response =

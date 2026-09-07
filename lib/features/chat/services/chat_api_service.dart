@@ -119,17 +119,23 @@ class ChatApiService {
   }
 
   // ── 5. Connect SSE Stream (Real-Time Incoming Events) ───────────────────
+  // ✅ Use PosApiService.buildUri for proper DNS resolution (.local / LAN / Cloudflare)
   Stream<Map<String, dynamic>> connectSseStream({
     String channel = 'all',
   }) async* {
     closeSse();
     _activeSseClient = http.Client();
 
-    final baseUrl = await _posApi.getBaseUrl() ?? 'https://api.namecheap.work';
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('jwt_token') ?? '';
 
-    final uri = Uri.parse('$baseUrl/api/v1/chat/stream?channel=$channel&token=$token');
+    // ✅ Use buildUri for .local hostname resolution — same logic as all other API calls
+    final sseQuery = <String, String>{'channel': channel, 'token': token};
+    final uri = await _posApi.buildUri('/api/v1/chat/stream', sseQuery);
+    if (uri == null) {
+      debugPrint('⚠️ [ChatApiService] SSE: Cannot resolve URI (base URL not set)');
+      return;
+    }
 
     final request = http.Request('GET', uri)
       ..headers['Accept'] = 'text/event-stream'

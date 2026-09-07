@@ -132,6 +132,7 @@ class _StockCheckTemplateEditorScreenState
               Expanded(
                   child: ReorderableListView.builder(
                       itemCount: _template.items.length,
+                      // ignore: deprecated_member_use
                       onReorder: (oldIndex, newIndex) {
                         final items = [..._template.items];
                         if (newIndex > oldIndex) newIndex--;

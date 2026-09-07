@@ -129,8 +129,8 @@ class RootAppSetup extends StatelessWidget {
             create: (_) => ExportProvider(jobService, masterDataService)),
         // POS Feature
         ChangeNotifierProvider(create: (_) => CartProvider()),
-        // Team Chat Feature
-        ChangeNotifierProvider(create: (_) => ChatProvider()),
+        // Team Chat Feature — lazy: false เพื่อให้ SSE ต่อทันทีหลังล็อกอิน ไม่ต้องรอกดเปิดแชท
+        ChangeNotifierProvider(create: (_) => ChatProvider(), lazy: false),
       ],
       child: const MyApp(),
     );

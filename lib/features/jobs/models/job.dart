@@ -38,6 +38,59 @@ class Job {
   String? get billImageUrl =>
       billImageUrls.isNotEmpty ? billImageUrls.first : null;
 
+  bool get isPickup => jobType == 'pickup' || jobType == 'customer_pickup';
+
+  /// ตรวจสอบว่าบิลนี้จ่ายเงินแล้วที่ร้านหรือยัง
+  bool get isPaid {
+    final method = paymentMethod?.trim().toLowerCase() ?? '';
+    if (method == 'paid' || method == 'cash_paid' || method == 'promptpay' || method == 'transfer') {
+      return true;
+    }
+    if (details != null && details!.contains('ชำระเงินแล้ว')) {
+      return true;
+    }
+    return false;
+  }
+
+  /// ตรวจสอบว่าเป็นบิลที่ยังไม่ชำระเงิน (มีภาระผูกพันทางการเงินหน้างาน)
+  bool get isUnpaid => !isPaid && price != null && price! > 0;
+
+  /// ตรวจสอบว่าเป็นลูกค้าทั่วไป / Walk-in หรือไม่
+  bool get isWalkIn {
+    final name = customer.name.toLowerCase();
+    return name.contains('ทั่วไป') ||
+        name.contains('walk-in') ||
+        customerId == null ||
+        customerId == '0' ||
+        customerId == '';
+  }
+
+  /// ตรวจสอบว่าเป็นบิลลงบัญชี
+  bool get isCredit {
+    if (isPaid) return false;
+    final method = paymentMethod?.trim().toLowerCase() ?? '';
+    if (method == 'credit' || method.contains('เงินเชื่อ') || method.contains('ลงบัญชี')) {
+      return true;
+    }
+    if (details != null && (details!.contains('ลงบัญชี') || details!.contains('เงินเชื่อ'))) {
+      return true;
+    }
+    return false;
+  }
+
+  /// ตรวจสอบว่าเป็น COD ชัดเจนจากหน้าร้าน
+  bool get isCod {
+    if (isPickup || isPaid) return false;
+    final method = paymentMethod?.trim().toLowerCase() ?? '';
+    if (method == 'cod' || method.contains('เก็บปลายทาง')) {
+      return true;
+    }
+    if (details != null && details!.contains('เก็บเงินปลายทาง')) {
+      return true;
+    }
+    return false;
+  }
+
   const Job({
     required this.id,
     this.localOrderId, // ✅ Init
