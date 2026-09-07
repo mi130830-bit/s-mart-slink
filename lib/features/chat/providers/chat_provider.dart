@@ -43,6 +43,8 @@ class ChatProvider with ChangeNotifier {
   bool get isSending => _isSending;
   bool get isConnected => _isConnected;
   bool get isChatOpen => _isChatOpen;
+  String? get myUserId => _myUserId;
+  UserRole? get myRole => _myRole;
 
   int get totalUnreadCount =>
       _channelUnreadCounts.values.fold(0, (sum, count) => sum + count);
@@ -83,6 +85,7 @@ class ChatProvider with ChangeNotifier {
   }
 
   void updateCurrentUser({required String userId, UserRole? role}) {
+    if (_myUserId == userId && _myRole == role) return;
     _myUserId = userId;
     _myRole = role;
     notifyListeners();
@@ -100,9 +103,7 @@ class ChatProvider with ChangeNotifier {
     if (_activeChannel == channel) return;
     _activeChannel = channel;
     _channelUnreadCounts[channel] = 0;
-    if ((_channelMessages[channel] ?? []).isEmpty) {
-      loadMessages(channel: channel);
-    }
+    loadMessages(channel: channel);
     notifyListeners();
   }
 
@@ -117,10 +118,15 @@ class ChatProvider with ChangeNotifier {
     final target = channel ?? _activeChannel;
     if (_channelLoading[target] == true) return;
     _channelLoading[target] = true;
-    if (refresh) notifyListeners();
+    notifyListeners();
 
     try {
-      final fetched = await _api.getMessages(channel: target, limit: 60);
+      final fetched = await _api
+          .getMessages(channel: target, limit: 60)
+          .timeout(const Duration(seconds: 8), onTimeout: () {
+        debugPrint('⚠️ [ChatProvider/loadMessages] Timeout fetching $target');
+        return [];
+      });
       _channelMessages[target] = fetched;
     } catch (e) {
       debugPrint('⚠️ [ChatProvider/loadMessages] Error on $target: $e');
