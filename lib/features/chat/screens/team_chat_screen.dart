@@ -1,13 +1,13 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:s_link/features/auth/models/user_role.dart';
 import 'package:s_link/features/auth/providers/auth_provider.dart';
-import 'package:s_link/features/chat/models/chat_message.dart';
 import 'package:s_link/features/chat/providers/chat_provider.dart';
-import 'package:s_link/features/chat/widgets/leave_request_card.dart';
+import 'package:s_link/features/chat/widgets/channel_picker_sheet.dart';
+import 'package:s_link/features/chat/widgets/chat_bubble_tile.dart';
+import 'package:s_link/features/chat/widgets/chat_date_divider.dart';
 import 'package:s_link/features/chat/widgets/leave_request_dialog.dart';
 
 class TeamChatScreen extends StatefulWidget {
@@ -21,8 +21,6 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final ImagePicker _picker = ImagePicker();
-  final DateFormat _timeFormat = DateFormat('HH:mm');
-  final DateFormat _dateFormat = DateFormat('d MMM yyyy', 'th');
 
   @override
   void initState() {
@@ -143,182 +141,6 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
     );
   }
 
-  void _openFullScreenImage(String imageUrl) {
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.all(10),
-        child: Stack(
-          alignment: Alignment.topRight,
-          children: [
-            InteractiveViewer(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.network(
-                  imageUrl,
-                  fit: BoxFit.contain,
-                  loadingBuilder: (context, child, progress) {
-                    if (progress == null) return child;
-                    return const Center(child: CircularProgressIndicator(color: Colors.white));
-                  },
-                ),
-              ),
-            ),
-            IconButton(
-              icon: const CircleAvatar(
-                backgroundColor: Colors.black54,
-                child: Icon(Icons.close, color: Colors.white),
-              ),
-              onPressed: () => Navigator.pop(ctx),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-
-  void _showChannelPickerSheet(BuildContext context, List<Map<String, dynamic>> channels, ChatProvider chat) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    '💬 เลือกห้องสนทนา',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                ...channels.map((ch) {
-                  final chId = ch['id'] as String;
-                  final isSelected = chat.activeChannel == chId;
-                  final unread = chat.unreadCountFor(chId);
-                  final color = ch['color'] as Color? ?? Colors.indigo;
-
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    child: Material(
-                      color: isSelected ? color.withValues(alpha: 0.08) : Colors.grey.shade50,
-                      borderRadius: BorderRadius.circular(16),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          _switchChannel(chId);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: isSelected ? color : Colors.grey.shade200,
-                              width: isSelected ? 1.8 : 1,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 46,
-                                height: 46,
-                                decoration: BoxDecoration(
-                                  color: isSelected ? color : color.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Icon(
-                                  ch['icon'] as IconData,
-                                  color: isSelected ? Colors.white : color,
-                                  size: 24,
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      ch['label'] as String,
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                        color: isSelected ? color : Colors.black87,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      ch['desc'] as String? ?? '',
-                                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (unread > 0)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: Colors.redAccent,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    unread > 99 ? '99+' : '$unread',
-                                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                                  ),
-                                )
-                              else if (isSelected)
-                                Icon(Icons.check_circle_rounded, color: color, size: 24),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Color _roleColor(String role) {
-    switch (role.toLowerCase()) {
-      case 'admin':
-        return Colors.red.shade700;
-      case 'hr':
-        return Colors.purple.shade700;
-      case 'driver':
-        return Colors.blue.shade700;
-      case 'requester':
-        return Colors.orange.shade800;
-      default:
-        return Colors.teal.shade700;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthenticationProvider>(context);
@@ -394,7 +216,12 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
       appBar: AppBar(
         title: InkWell(
           onTap: availableChannels.length > 1
-              ? () => _showChannelPickerSheet(context, availableChannels, chat)
+              ? () => ChannelPickerSheet.show(
+                    context: context,
+                    channels: availableChannels,
+                    chat: chat,
+                    onChannelSelected: _switchChannel,
+                  )
               : null,
           borderRadius: BorderRadius.circular(12),
           child: Container(
@@ -537,11 +364,11 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (showDateDivider) _buildDateDivider(msg.createdAt),
+                        if (showDateDivider) ChatDateDivider(date: msg.createdAt),
                         if (msg.isSystem)
-                          _buildSystemMessage(msg)
+                          SystemMessageTile(message: msg)
                         else
-                          _buildChatBubble(msg, isMe),
+                          ChatBubbleTile(message: msg, isMe: isMe),
                       ],
                     );
                   },
@@ -637,171 +464,6 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildDateDivider(DateTime date) {
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        decoration: BoxDecoration(
-          color: Colors.grey.shade300,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(
-          _dateFormat.format(date),
-          style: TextStyle(fontSize: 11, color: Colors.grey.shade800, fontWeight: FontWeight.bold),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSystemMessage(ChatMessage msg) {
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.amber.shade50,
-          border: Border.all(color: Colors.amber.shade200),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Text(
-          msg.content,
-          style: TextStyle(fontSize: 12, color: Colors.amber.shade900),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildChatBubble(ChatMessage msg, bool isMe) {
-    final roleColor = _roleColor(msg.senderRole);
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12.0),
-      child: Row(
-        mainAxisAlignment: isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          // If not me: Avatar
-          if (!isMe) ...[
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: roleColor.withValues(alpha: 0.15),
-              child: Text(
-                msg.senderName.isNotEmpty ? msg.senderName[0].toUpperCase() : '?',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: roleColor),
-              ),
-            ),
-            const SizedBox(width: 8),
-          ],
-
-          // Bubble Container
-          Flexible(
-            child: Column(
-              crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-              children: [
-                // Sender info (if not me)
-                if (!isMe)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4, bottom: 4),
-                    child: Text(
-                      msg.senderName,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                    ),
-                  ),
-
-                // Content rendering based on type
-                if (msg.isLeaveRequest)
-                  LeaveRequestCard(message: msg)
-                else if (msg.isImage)
-                  _buildImageContent(msg.content, isMe)
-                else
-                  _buildTextContent(msg.content, isMe),
-
-                // Time label
-                Padding(
-                  padding: const EdgeInsets.only(top: 2, left: 4, right: 4),
-                  child: Text(
-                    _timeFormat.format(msg.createdAt),
-                    style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          if (isMe) const SizedBox(width: 4),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTextContent(String content, bool isMe) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: isMe ? Colors.indigo : Colors.white,
-        borderRadius: BorderRadius.only(
-          topLeft: const Radius.circular(16),
-          topRight: const Radius.circular(16),
-          bottomLeft: Radius.circular(isMe ? 16 : 4),
-          bottomRight: Radius.circular(isMe ? 4 : 16),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 4,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: Text(
-        content,
-        style: TextStyle(
-          color: isMe ? Colors.white : Colors.black87,
-          fontSize: 14,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildImageContent(String url, bool isMe) {
-    return GestureDetector(
-      onTap: () => _openFullScreenImage(url),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 240, maxHeight: 300),
-          color: Colors.grey.shade200,
-          child: Image.network(
-            url,
-            fit: BoxFit.cover,
-            loadingBuilder: (context, child, progress) {
-              if (progress == null) return child;
-              return Container(
-                height: 160,
-                width: 200,
-                color: Colors.grey.shade100,
-                child: const Center(child: CircularProgressIndicator()),
-              );
-            },
-            errorBuilder: (context, error, stackTrace) => Container(
-              padding: const EdgeInsets.all(16),
-              color: Colors.grey.shade200,
-              child: const Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.broken_image, color: Colors.grey),
-                  SizedBox(height: 4),
-                  Text('ไม่สามารถโหลดรูปได้', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                ],
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
