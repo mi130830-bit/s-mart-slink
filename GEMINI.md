@@ -53,7 +53,7 @@
 - [x] **Driver QR PromptPay COD**: สร้าง Dynamic QR PromptPay ล็อคยอดเงินเก็บปลายทาง (COD) และชื่อลูกค้าอัตโนมัติ พร้อมสลับเป็น Static QR ได้
 - [x] **Proof of Delivery (POD)**: ถ่ายรูปบิล/สถานที่ส่ง บันทึกพิกัดจริง และส่งเข้า API `/jobs/complete`
 - [x] **Automated COD Debt Clearance**: ส่งสัญญาณตัดหนี้ปลายทางเข้าระบบ POS อัตโนมัติเมื่อส่งของสำเร็จ
-- [x] **Consolidated Driver Stats**: หน้ารายงานสรุปเที่ยววิ่งและสถิติคนขับ จับคู่รถแบบ Bidirectional (6 คันถ้วน)
+- [x] **Consolidated Driver Stats**: หน้ารายงานสรุปเที่ยววิ่งและสถิติคนขับ จับคู่รถแบบ Bidirectional (5 คันถ้วน: ดั้มใหญ่, รถเครน, ดั้มเล็ก, โฟล์คลิฟท์, รถตัก)
 
 ### 3. 📦 การจัดการสต็อก & รับของเข้า (Inventory & Stock Operations)
 - [x] **Stock Check with User Attribution**: บันทึกชื่อพนักงานผู้ตรวจนับจริงลงใน Audit Note (`stockledger`)
