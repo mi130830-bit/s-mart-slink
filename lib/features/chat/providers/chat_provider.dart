@@ -37,7 +37,9 @@ class ChatProvider with ChangeNotifier {
   // ── Getters ──────────────────────────────────────────────────────────────
   String get activeChannel => _activeChannel;
   List<ChatMessage> get messages => _channelMessages[_activeChannel] ?? [];
+  List<ChatMessage> messagesFor(String channel) => _channelMessages[channel] ?? [];
   bool get isLoading => _channelLoading[_activeChannel] ?? false;
+  bool isLoadingChannel(String channel) => _channelLoading[channel] ?? false;
   bool get isSending => _isSending;
   bool get isConnected => _isConnected;
   bool get isChatOpen => _isChatOpen;

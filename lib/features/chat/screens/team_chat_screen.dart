@@ -20,6 +20,7 @@ class TeamChatScreen extends StatefulWidget {
 class _TeamChatScreenState extends State<TeamChatScreen> {
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final PageController _pageController = PageController();
   final ImagePicker _picker = ImagePicker();
   final DateFormat _timeFormat = DateFormat('HH:mm');
   final DateFormat _dateFormat = DateFormat('d MMM yyyy', 'th');
@@ -40,7 +41,21 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
     Provider.of<ChatProvider>(context, listen: false).setChatOpen(false);
     _textController.dispose();
     _scrollController.dispose();
+    _pageController.dispose();
     super.dispose();
+  }
+
+  void _switchChannel(String chId, List<Map<String, dynamic>> availableChannels) {
+    final chat = Provider.of<ChatProvider>(context, listen: false);
+    chat.setActiveChannel(chId);
+    final targetIndex = availableChannels.indexWhere((c) => c['id'] == chId);
+    if (targetIndex != -1 && _pageController.hasClients) {
+      _pageController.animateToPage(
+        targetIndex,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeInOut,
+      );
+    }
   }
 
   void _scrollToBottom() {
@@ -167,6 +182,131 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
   }
 
 
+  void _showChannelPickerSheet(BuildContext context, List<Map<String, dynamic>> channels, ChatProvider chat) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    '💬 เลือกห้องสนทนา',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                ...channels.map((ch) {
+                  final chId = ch['id'] as String;
+                  final isSelected = chat.activeChannel == chId;
+                  final unread = chat.unreadCountFor(chId);
+                  final color = ch['color'] as Color? ?? Colors.indigo;
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: Material(
+                      color: isSelected ? color.withValues(alpha: 0.08) : Colors.grey.shade50,
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _switchChannel(chId, channels);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: isSelected ? color : Colors.grey.shade200,
+                              width: isSelected ? 1.8 : 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 46,
+                                height: 46,
+                                decoration: BoxDecoration(
+                                  color: isSelected ? color : color.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Icon(
+                                  ch['icon'] as IconData,
+                                  color: isSelected ? Colors.white : color,
+                                  size: 24,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      ch['label'] as String,
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                        color: isSelected ? color : Colors.black87,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      ch['desc'] as String? ?? '',
+                                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (unread > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.redAccent,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    unread > 99 ? '99+' : '$unread',
+                                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                )
+                              else if (isSelected)
+                                Icon(Icons.check_circle_rounded, color: color, size: 24),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Color _roleColor(String role) {
     switch (role.toLowerCase()) {
       case 'admin':
@@ -199,7 +339,9 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
       {
         'id': 'general',
         'label': 'แชทรวม',
+        'desc': 'ทุกคนในร้าน ข่าวสาร ขอลางาน',
         'icon': Icons.campaign_rounded,
+        'color': Colors.indigo,
       },
     ];
 
@@ -207,7 +349,9 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
       availableChannels.add({
         'id': 'logistics',
         'label': 'แชทหลังบ้าน',
+        'desc': 'ทีมขนส่ง จัดส่ง กองรถ ปัญหาหน้างาน',
         'icon': Icons.local_shipping_rounded,
+        'color': Colors.blue.shade700,
       });
     }
 
@@ -215,7 +359,9 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
       availableChannels.add({
         'id': 'storefront',
         'label': 'แชทหน้าบ้าน',
+        'desc': 'ทีมหน้าร้าน แคชเชียร์ เช็คสต็อก ราคา',
         'icon': Icons.storefront_rounded,
+        'color': Colors.teal.shade700,
       });
     }
 
@@ -223,6 +369,20 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
     if (availableChannels.isNotEmpty && !availableChannels.any((c) => c['id'] == chat.activeChannel)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         chat.setActiveChannel(availableChannels.first['id'] as String);
+      });
+    }
+
+    final int otherUnreadCount = availableChannels
+        .where((c) => c['id'] != chat.activeChannel)
+        .fold(0, (sum, c) => sum + chat.unreadCountFor(c['id'] as String));
+
+    // Synchronize page controller with active channel
+    final activeIndex = availableChannels.indexWhere((c) => c['id'] == chat.activeChannel);
+    if (activeIndex != -1 && _pageController.hasClients && _pageController.page?.round() != activeIndex) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_pageController.hasClients && _pageController.page?.round() != activeIndex) {
+          _pageController.jumpToPage(activeIndex);
+        }
       });
     }
 
@@ -244,33 +404,76 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F6F9),
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(activeChannelTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            Row(
+        title: InkWell(
+          onTap: availableChannels.length > 1
+              ? () => _showChannelPickerSheet(context, availableChannels, chat)
+              : null,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: chat.isConnected ? Colors.greenAccent : Colors.orangeAccent,
-                    shape: BoxShape.circle,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(activeChannelTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        if (availableChannels.length > 1) ...[
+                          const SizedBox(width: 4),
+                          const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: Colors.white),
+                        ],
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: chat.isConnected ? Colors.greenAccent : Colors.orangeAccent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          chat.isConnected ? 'ออนไลน์สด (Realtime)' : 'กำลังเชื่อมต่อ...',
+                          style: const TextStyle(fontSize: 11, color: Colors.white70),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                if (otherUnreadCount > 0) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.redAccent,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      otherUnreadCount > 9 ? '9+' : '$otherUnreadCount',
+                      style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  chat.isConnected ? 'ออนไลน์สด (Realtime)' : 'กำลังเชื่อมต่อ...',
-                  style: const TextStyle(fontSize: 11, color: Colors.white70),
-                ),
+                ],
               ],
             ),
-          ],
+          ),
         ),
         backgroundColor: Colors.indigo,
         foregroundColor: Colors.white,
         elevation: 1,
         actions: [
+          if (availableChannels.length > 1)
+            IconButton(
+              icon: const Icon(Icons.swap_horiz_rounded),
+              tooltip: 'สลับห้องสนทนา',
+              onPressed: () => _showChannelPickerSheet(context, availableChannels, chat),
+            ),
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'โหลดข้อความใหม่',
@@ -283,56 +486,62 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
           // ── Channel Selector Tabs (if more than 1 channel available) ───
           if (availableChannels.length > 1)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               color: Colors.white,
               child: Row(
                 children: availableChannels.map((ch) {
                   final chId = ch['id'] as String;
                   final isSelected = chat.activeChannel == chId;
                   final unread = chat.unreadCountFor(chId);
+                  final chColor = ch['color'] as Color? ?? Colors.indigo;
 
                   return Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: InkWell(
-                        onTap: () => chat.setActiveChannel(chId),
-                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => _switchChannel(chId, availableChannels),
+                        borderRadius: BorderRadius.circular(14),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
                           decoration: BoxDecoration(
-                            color: isSelected ? Colors.indigo : Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isSelected ? Colors.indigo : Colors.grey.shade300,
-                              width: 1.2,
-                            ),
+                            color: isSelected ? chColor : Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: isSelected
+                                ? [
+                                    BoxShadow(
+                                      color: chColor.withValues(alpha: 0.3),
+                                      blurRadius: 6,
+                                      offset: const Offset(0, 2),
+                                    )
+                                  ]
+                                : null,
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
                                 ch['icon'] as IconData,
-                                size: 16,
+                                size: 18,
                                 color: isSelected ? Colors.white : Colors.grey.shade700,
                               ),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: 6),
                               Flexible(
                                 child: Text(
                                   ch['label'] as String,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                    fontSize: 13,
+                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                                     color: isSelected ? Colors.white : Colors.grey.shade800,
                                   ),
                                 ),
                               ),
                               if (unread > 0) ...[
-                                const SizedBox(width: 4),
+                                const SizedBox(width: 6),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(
                                     color: Colors.redAccent,
                                     borderRadius: BorderRadius.circular(10),
@@ -352,58 +561,80 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
                 }).toList(),
               ),
             ),
-          // ── Messages List ──────────────────────────────────────────────
+
+          // ── Messages List with Horizontal Swipe (PageView) ─────────────
           Expanded(
-            child: chat.isLoading && chat.messages.isEmpty
-                ? const Center(child: CircularProgressIndicator())
-                : chat.messages.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.chat_bubble_outline, size: 64, color: Colors.grey.shade400),
-                            const SizedBox(height: 12),
-                            Text(
-                              'ยังไม่มีข้อความในห้องแชท\nเริ่มพูดคุย ประสานงาน หรือขอลางานได้เลยครับ',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: Colors.grey.shade600),
-                            ),
-                          ],
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: availableChannels.length,
+              onPageChanged: (idx) {
+                final targetId = availableChannels[idx]['id'] as String;
+                if (chat.activeChannel != targetId) {
+                  chat.setActiveChannel(targetId);
+                }
+              },
+              itemBuilder: (context, pageIndex) {
+                final channelData = availableChannels[pageIndex];
+                final channelId = channelData['id'] as String;
+                final msgs = chat.messagesFor(channelId);
+                final isLoading = chat.isLoadingChannel(channelId);
+
+                if (isLoading && msgs.isEmpty) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+
+                if (msgs.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(channelData['icon'] as IconData, size: 64, color: Colors.grey.shade300),
+                        const SizedBox(height: 12),
+                        Text(
+                          'ยังไม่มีข้อความใน${channelData['label']}\nเริ่มพูดคุยและประสานงานได้เลยครับ',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
                         ),
-                      )
-                    : ListView.builder(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-                        itemCount: chat.messages.length,
-                        itemBuilder: (context, index) {
-                          final msg = chat.messages[index];
-                          final isMe = msg.senderId == myUid && myUid.isNotEmpty;
+                      ],
+                    ),
+                  );
+                }
 
-                          // Show date divider if first item or date changed
-                          bool showDateDivider = false;
-                          if (index == 0) {
-                            showDateDivider = true;
-                          } else {
-                            final prev = chat.messages[index - 1];
-                            if (prev.createdAt.day != msg.createdAt.day ||
-                                prev.createdAt.month != msg.createdAt.month ||
-                                prev.createdAt.year != msg.createdAt.year) {
-                              showDateDivider = true;
-                            }
-                          }
+                return ListView.builder(
+                  controller: channelId == chat.activeChannel ? _scrollController : null,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+                  itemCount: msgs.length,
+                  itemBuilder: (context, index) {
+                    final msg = msgs[index];
+                    final isMe = msg.senderId == myUid && myUid.isNotEmpty;
 
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (showDateDivider) _buildDateDivider(msg.createdAt),
-                              if (msg.isSystem)
-                                _buildSystemMessage(msg)
-                              else
-                                _buildChatBubble(msg, isMe),
-                            ],
-                          );
-                        },
-                      ),
+                    // Show date divider if first item or date changed
+                    bool showDateDivider = false;
+                    if (index == 0) {
+                      showDateDivider = true;
+                    } else {
+                      final prev = msgs[index - 1];
+                      if (prev.createdAt.day != msg.createdAt.day ||
+                          prev.createdAt.month != msg.createdAt.month ||
+                          prev.createdAt.year != msg.createdAt.year) {
+                        showDateDivider = true;
+                      }
+                    }
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (showDateDivider) _buildDateDivider(msg.createdAt),
+                        if (msg.isSystem)
+                          _buildSystemMessage(msg)
+                        else
+                          _buildChatBubble(msg, isMe),
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
           ),
 
           // ── Bottom Input & Action Bar ──────────────────────────────────
