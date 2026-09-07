@@ -487,21 +487,22 @@ class JobProvider with ChangeNotifier {
 
       // ── GPS Status Update ────────────────────────────────────────────
       try {
-        final vehicleEntry = deliveryTeamData
+        final vehicleEntries = deliveryTeamData
             .where((e) => e['type'] == 'car' || e['type'] == 'vehicle')
-            .firstOrNull;
-        final String vehicleNameForGps = vehicleEntry != null
-            ? ((vehicleEntry['name']?.toString().trim().isNotEmpty == true
-                        ? vehicleEntry['name']
-                        : vehicleEntry['licensePlate'])
-                    ?.toString() ??
-                'ไม่ระบุรถ')
-            : 'ไม่ระบุรถ';
+            .toList();
+        for (final vehicleEntry in vehicleEntries) {
+          final String vehicleNameForGps =
+              (vehicleEntry['name']?.toString().trim().isNotEmpty == true
+                      ? vehicleEntry['name']
+                      : vehicleEntry['licensePlate'])
+                  ?.toString() ??
+              'ไม่ระบุรถ';
 
-        await PosApiService().postRaw('/gps/update_job', {
-          'vehicle': vehicleNameForGps,
-          'jobStatus': 'กำลังกลับร้าน',
-        }).timeout(const Duration(seconds: 3));
+          await PosApiService().postRaw('/gps/update_job', {
+            'vehicle': vehicleNameForGps,
+            'jobStatus': 'กำลังกลับร้าน',
+          }).timeout(const Duration(seconds: 3));
+        }
       } catch (e) {
         log('[JobProvider] GPS status update failed (non-fatal): $e');
       }
@@ -743,34 +744,35 @@ class JobProvider with ChangeNotifier {
           if (people.isNotEmpty) teamNames = ' (${people.join(', ')})';
         }
 
-        final vehicleItemDep = effectiveTeam
+        final vehicleItemsDep = effectiveTeam
             .where((e) => e.type == 'car' || e.type == 'vehicle')
-            .firstOrNull;
-        final String vehicleNameDep = vehicleItemDep != null
-            ? (vehicleItemDep.name.trim().isNotEmpty
-                ? vehicleItemDep.name
-                : vehicleItemDep.licensePlate ?? 'ไม่ระบุรถ')
-            : 'ไม่ระบุรถ';
+            .toList();
 
         final double? jobPrice = jobToUpdate?.price;
         final String paymentMethod =
             jobToUpdate?.paymentMethod?.trim().toLowerCase() ?? '';
         final bool isCod = jobToUpdate?.isCod ?? false;
 
-        await PosApiService().postRaw('/gps/update_job', {
-          'vehicle': vehicleNameDep,
-          'jobStatus': 'กำลังส่งของ: $jobCustomerName$teamNames',
-          'orderId': jobToUpdate?.localOrderId ?? 0,
-          'customerName': jobCustomerName,
-          'customerPhone': jobToUpdate?.customer.phoneNumber ?? '',
-          'customerAddress': jobToUpdate?.customer.address ?? '',
-          'destinationLat': jobToUpdate?.destinationLocation?.latitude,
-          'destinationLng': jobToUpdate?.destinationLocation?.longitude,
-          'price': jobPrice ?? 0.0,
-          'isCod': isCod,
-          'paymentMethod': paymentMethod,
-          'driverNames': teamNames.replaceAll(RegExp(r'[\(\)]'), '').trim(),
-        }).timeout(const Duration(seconds: 3));
+        for (final vehicleItemDep in vehicleItemsDep) {
+          final String vehicleNameDep = vehicleItemDep.name.trim().isNotEmpty
+              ? vehicleItemDep.name
+              : vehicleItemDep.licensePlate ?? 'ไม่ระบุรถ';
+
+          await PosApiService().postRaw('/gps/update_job', {
+            'vehicle': vehicleNameDep,
+            'jobStatus': 'กำลังส่งของ: $jobCustomerName$teamNames',
+            'orderId': jobToUpdate?.localOrderId ?? 0,
+            'customerName': jobCustomerName,
+            'customerPhone': jobToUpdate?.customer.phoneNumber ?? '',
+            'customerAddress': jobToUpdate?.customer.address ?? '',
+            'destinationLat': jobToUpdate?.destinationLocation?.latitude,
+            'destinationLng': jobToUpdate?.destinationLocation?.longitude,
+            'price': jobPrice ?? 0.0,
+            'isCod': isCod,
+            'paymentMethod': paymentMethod,
+            'driverNames': teamNames.replaceAll(RegExp(r'[\(\)]'), '').trim(),
+          }).timeout(const Duration(seconds: 3));
+        }
       } catch (e) {
         log('[JobProvider] GPS status update failed (non-fatal): $e');
       }
