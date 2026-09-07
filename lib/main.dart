@@ -22,6 +22,7 @@ import 'core/providers/theme_provider.dart'; // Core
 import 'features/admin/providers/export_provider.dart'; // Admin feature
 import 'features/pos/providers/cart_provider.dart'; // POS Remote Feature
 import 'features/chat/providers/chat_provider.dart';
+import 'features/chat/screens/team_chat_screen.dart';
 
 // Screens
 import 'features/home/screens/home_screen.dart';
@@ -36,6 +37,73 @@ void main() async {
 
 class RootAppSetup extends StatelessWidget {
   const RootAppSetup({super.key});
+
+  static final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
+      GlobalKey<ScaffoldMessengerState>();
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
+
+  static void showInAppNotification({
+    required String title,
+    required String message,
+    String? channelId,
+  }) {
+    final state = scaffoldMessengerKey.currentState;
+    if (state == null) return;
+
+    state.hideCurrentSnackBar();
+    state.showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.chat_bubble, color: Colors.white, size: 24),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    message,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: Colors.white70),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: Colors.indigo.shade800,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 6),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        action: SnackBarAction(
+          label: 'เปิดดู',
+          textColor: Colors.amberAccent,
+          onPressed: () {
+            final nav = navigatorKey.currentState;
+            if (nav != null) {
+              nav.push(
+                MaterialPageRoute(
+                  builder: (_) => const TeamChatScreen(),
+                ),
+              );
+            }
+          },
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -113,6 +181,8 @@ class _MyAppState extends State<MyApp> {
     return MaterialApp(
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
+      navigatorKey: RootAppSetup.navigatorKey,
+      scaffoldMessengerKey: RootAppSetup.scaffoldMessengerKey,
       themeMode: themeProvider.themeMode,
       theme: ThemeData(
         brightness: Brightness.light,

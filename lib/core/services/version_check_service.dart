@@ -42,8 +42,8 @@ class VersionCheckService {
         debugPrint('⚠️ Error fetching version config: $e');
       }
 
-      // 3. คำนวณเวอร์ชันขั้นต่ำเฉพาะของ Role นั้นๆ (อัปเดตทุก Role เป็น Build 136 / Version 5.1.0)
-      final fallbackMin = _parseInt(data['min_required_build_number']) ?? 136;
+      // 3. คำนวณเวอร์ชันขั้นต่ำเฉพาะของ Role นั้นๆ (อัปเดตทุก Role เป็น Build 137 / Version 5.1.0)
+      final fallbackMin = _parseInt(data['min_required_build_number']) ?? 137;
       int minBuild = fallbackMin;
       final bool forceUpdateAll = data['force_update_all'] == true;
 
@@ -52,23 +52,23 @@ class VersionCheckService {
           case UserRole.driver:
             minBuild = _parseInt(data['min_driver_version']) ??
                 _parseInt(data['min_driver_build_number']) ??
-                136;
+                137;
             break;
           case UserRole.requester:
             minBuild = _parseInt(data['min_requester_version']) ??
                 _parseInt(data['min_requester_build_number']) ??
-                136;
+                137;
             break;
           case UserRole.admin:
             minBuild = _parseInt(data['min_admin_version']) ??
                 _parseInt(data['min_admin_build_number']) ??
-                136;
+                137;
             break;
           case UserRole.gasStation:
-            minBuild = _parseInt(data['min_gas_station_version']) ?? 136;
+            minBuild = _parseInt(data['min_gas_station_version']) ?? 137;
             break;
           case UserRole.hr:
-            minBuild = _parseInt(data['min_hr_version']) ?? 136;
+            minBuild = _parseInt(data['min_hr_version']) ?? 137;
             break;
           default:
             minBuild = fallbackMin;

@@ -8,6 +8,7 @@ import 'package:s_link/features/jobs/providers/job_provider.dart';
 import 'package:s_link/features/master_data/providers/master_data_provider.dart';
 import 'package:s_link/features/alerts/providers/alert_log_provider.dart';
 import 'package:s_link/core/services/sync_service.dart';
+import 'package:s_link/features/chat/providers/chat_provider.dart';
 import '../config/app_constants.dart';
 
 class AppStateManager {
@@ -36,6 +37,12 @@ class AppStateManager {
       // gas_station, so a previous user's durable queue is never submitted
       // with the current JWT.
       SyncService().setActiveUser(user.id);
+
+      // ✅ Sync current user & role to ChatProvider immediately on app open/login
+      try {
+        final chatProvider = Provider.of<ChatProvider>(context, listen: false);
+        chatProvider.updateCurrentUser(userId: user.uid, role: user.role);
+      } catch (_) {}
 
       if (_isListenersSetup) return;
       SyncService().startMonitoring();

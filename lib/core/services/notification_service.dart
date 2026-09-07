@@ -53,6 +53,13 @@ class NotificationService {
       },
     );
 
+    // ✅ Request Android 13+ Notification Permission
+    if (!kIsWeb && Platform.isAndroid) {
+      final androidPlugin = _localNotifications.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      await androidPlugin?.requestNotificationsPermission();
+    }
+
     // ✅ Fix: Skip Firebase on Windows/Linux to prevent MissingPluginException
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       FirebaseMessaging.onMessage.listen((RemoteMessage message) {
@@ -85,6 +92,22 @@ class NotificationService {
 
     final String dynamicChannelId = '${AppConstants.notificationChannelId}_$soundName';
 
+    // ✅ Explicitly create/update notification channel with Importance.max for Heads-up popup
+    if (!kIsWeb && Platform.isAndroid) {
+      final androidPlugin = _localNotifications.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final channel = AndroidNotificationChannel(
+        dynamicChannelId,
+        AppConstants.notificationChannelName,
+        description: AppConstants.notificationChannelDesc,
+        importance: Importance.max,
+        playSound: true,
+        enableVibration: true,
+        sound: RawResourceAndroidNotificationSound(soundName),
+      );
+      await androidPlugin?.createNotificationChannel(channel);
+    }
+
     final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       dynamicChannelId,
@@ -94,6 +117,7 @@ class NotificationService {
       priority: Priority.high,
       playSound: true,
       enableVibration: true,
+      channelAction: AndroidNotificationChannelAction.createIfNotExists,
       sound: RawResourceAndroidNotificationSound(soundName),
     );
 

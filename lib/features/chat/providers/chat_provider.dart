@@ -4,9 +4,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:s_link/core/services/notification_service.dart';
+import 'package:s_link/core/services/sound_service.dart';
 import 'package:s_link/features/auth/models/user_role.dart';
 import 'package:s_link/features/chat/models/chat_message.dart';
 import 'package:s_link/features/chat/services/chat_api_service.dart';
+import 'package:s_link/main.dart';
 
 class ChatProvider with ChangeNotifier {
   final ChatApiService _api = ChatApiService();
@@ -235,12 +237,23 @@ class ChatProvider with ChangeNotifier {
       preview = '📝 ขอลางาน: ${msg.content}';
     }
 
+    // 🔊 1. Force audio playback through phone speaker immediately
+    SoundService.playCurrentNotificationSound();
+
+    // 🔔 2. System Status Bar / Heads-up notification
     NotificationService.showLocalNotification(
       title: '$chPrefix ${msg.senderName}',
       body: preview,
       bypassWorkingHours: true, // Always sound for chat messages!
       id: msg.id > 0 ? msg.id : (DateTime.now().millisecondsSinceEpoch % 100000),
       payload: 'chat_$channel',
+    );
+
+    // 📱 3. In-App Floating Notification Banner
+    RootAppSetup.showInAppNotification(
+      title: '$chPrefix ${msg.senderName}',
+      message: preview,
+      channelId: channel,
     );
   }
 
