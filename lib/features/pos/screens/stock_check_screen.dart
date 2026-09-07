@@ -1,17 +1,22 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:provider/provider.dart';
+
 import 'package:s_link/utils/snackbar_utils.dart';
-import 'package:flutter/material.dart';
 import 'package:s_link/features/alerts/services/alert_log_service.dart';
 import 'package:s_link/features/pos/models/pos_product.dart';
 import 'package:s_link/features/pos/repositories/pos_repository.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
-import 'package:provider/provider.dart';
 import 'package:s_link/features/auth/providers/auth_provider.dart';
-import 'scanner_screen.dart';
+import 'package:s_link/features/pos/screens/scanner_screen.dart';
+import 'package:s_link/features/pos/screens/widgets/stock_check/stock_search_bar.dart';
+import 'package:s_link/features/pos/screens/widgets/stock_check/stock_check_item_tile.dart';
+import 'package:s_link/features/pos/screens/widgets/stock_check/stock_import_dialog.dart';
+import 'package:s_link/features/pos/screens/widgets/stock_check/edit_count_dialog.dart';
 
 class StockCheckScreen extends StatefulWidget {
   const StockCheckScreen({super.key});
@@ -97,7 +102,10 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
         _selectSuggestion(_suggestions.first);
         return;
       }
-      SnackbarUtils.showLeft(context, 'พบสินค้า ${_suggestions.length} รายการ กรุณาแตะเลือกรายการที่ต้องการ');
+      SnackbarUtils.showLeft(
+        context,
+        'พบสินค้า ${_suggestions.length} รายการ กรุณาแตะเลือกรายการที่ต้องการ',
+      );
       return;
     }
 
@@ -124,7 +132,10 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
               ..addAll(results);
           });
           if (mounted) {
-            SnackbarUtils.showLeft(context, 'พบสินค้า ${results.length} รายการ กรุณาแตะเลือกรายการที่ต้องการ');
+            SnackbarUtils.showLeft(
+              context,
+              'พบสินค้า ${results.length} รายการ กรุณาแตะเลือกรายการที่ต้องการ',
+            );
           }
         }
       } else {
@@ -145,39 +156,10 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
   }
 
   Future<void> _showEditCountDialog(PosProduct product, double currentCount) async {
-    final countController = TextEditingController(text: currentCount.toStringAsFixed(0));
-    final newCount = await showDialog<double>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('ระบุจำนวนนับ: ${product.name}'),
-        content: TextField(
-          controller: countController,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'จำนวนนับจริง',
-            border: OutlineInputBorder(),
-            suffixText: 'ชิ้น',
-          ),
-          onSubmitted: (val) {
-            final parsed = double.tryParse(val.trim());
-            Navigator.pop(ctx, parsed);
-          },
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('ยกเลิก'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final parsed = double.tryParse(countController.text.trim());
-              Navigator.pop(ctx, parsed);
-            },
-            child: const Text('ตกลง'),
-          ),
-        ],
-      ),
+    final newCount = await EditCountDialog.show(
+      context,
+      product: product,
+      currentCount: currentCount,
     );
 
     if (newCount != null) {
@@ -188,13 +170,9 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
   void _addProductToMap(PosProduct product) {
     setState(() {
       if (!_countedStock.containsKey(product.id)) {
-        // New item
-        _scannedProducts.insert(0, product); // Add to top
-        _countedStock[product.id] =
-            product.stockQuantity.toDouble(); // Default to current system stock
+        _scannedProducts.insert(0, product);
+        _countedStock[product.id] = product.stockQuantity.toDouble();
       }
-      // If item exists, we don't increment automatically for "Stock Count" usually
-      // Just bring to top
       _scannedProducts.removeWhere((p) => p.id == product.id);
       _scannedProducts.insert(0, product);
     });
@@ -213,55 +191,17 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
     });
   }
 
-  Widget _buildImageStatusBadge(PosProduct p, int index) {
-    final hasImage = p.imageUrl != null && p.imageUrl!.trim().isNotEmpty;
-    return InkWell(
-      onTap: () => _pickAndUploadProductImage(p, index),
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          color: hasImage ? Colors.green.shade50 : Colors.grey.shade100,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: hasImage ? Colors.green.shade300 : Colors.grey.shade300,
-            width: 0.8,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              hasImage ? Icons.check_circle : Icons.camera_alt_outlined,
-              size: 13,
-              color: hasImage ? Colors.green.shade700 : Colors.grey.shade700,
-            ),
-            const SizedBox(width: 3),
-            Text(
-              hasImage ? 'มีรูปแล้ว' : 'ถ่ายรูป',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: hasImage ? Colors.green.shade700 : Colors.grey.shade700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Future<void> _pickAndUploadProductImage(PosProduct p, int index) async {
     if (p.id <= 0) {
       SnackbarUtils.showLeft(context, '⚠️ ไม่สามารถอัปโหลดรูปสินค้าชั่วคราวได้');
       return;
     }
 
-    final isDesktop = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+    final isDesktop =
+        !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
     File? imageFile;
 
     if (isDesktop) {
-      // บน Windows Desktop ให้เปิดหน้าต่างเลือกไฟล์รูปภาพโดยตรง
       try {
         final result = await FilePicker.platform.pickFiles(
           type: FileType.image,
@@ -274,7 +214,6 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
         debugPrint('⚠️ FilePicker error on desktop: $e');
       }
     } else {
-      // บน Mobile (Android / iOS) ให้แสดงตัวเลือก ถ่ายรูปด้วยกล้อง หรือ เลือกจากอัลบั้ม
       final ImageSource? source = await showModalBottomSheet<ImageSource>(
         context: context,
         shape: const RoundedRectangleBorder(
@@ -288,7 +227,8 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Text(
                   'ถ่ายรูป/อัปโหลดภาพ: ${p.name}',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  style:
+                      const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -365,7 +305,10 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
           _scannedProducts[index] = updatedProduct;
         });
       } else {
-        SnackbarUtils.showLeft(context, '❌ อัปโหลดรูปภาพไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+        SnackbarUtils.showLeft(
+          context,
+          '❌ อัปโหลดรูปภาพไม่สำเร็จ กรุณาลองใหม่อีกครั้ง',
+        );
       }
     } catch (e) {
       debugPrint('⚠️ Error uploading product image: $e');
@@ -383,37 +326,35 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('ยืนยันบันทึกสต๊อก (Remote)'),
         content: Text(
-            'ต้องการบันทึกการปรับสต๊อก ${_countedStock.length} รายการใช่หรือไม่?'),
+          'ต้องการบันทึกการปรับสต๊อก ${_countedStock.length} รายการใช่หรือไม่?',
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('ยกเลิก')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('ยกเลิก'),
+          ),
           ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('ยืนยัน')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('ยืนยัน'),
+          ),
         ],
       ),
     );
 
-    // ... inside _saveAdjustments ...
     if (confirm != true) return;
 
     setState(() => _isLoading = true);
 
-    // Show persistent loading dialog (Overlay) to prevent interaction
     if (!mounted) return;
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (BuildContext context) {
-        return const Center(
-          child: CircularProgressIndicator(),
-        );
+        return const Center(child: CircularProgressIndicator());
       },
     );
 
     try {
-      // ... existing logic ...
       final List<Map<String, dynamic>> stockUpdates = [];
 
       for (var entry in _countedStock.entries) {
@@ -421,9 +362,7 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
         final count = entry.value;
 
         // Skip Work Log items (negative IDs = ไม่มีใน POS)
-        if (pid < 0) {
-          continue;
-        }
+        if (pid < 0) continue;
 
         stockUpdates.add({
           'productId': pid,
@@ -432,28 +371,24 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
       }
 
       if (stockUpdates.isEmpty) {
-        Navigator.pop(context); // Close loading dialog
-        if (mounted) {
-          // ...
-        }
+        Navigator.pop(context);
         return;
       }
 
-      // ✅ ดึงชื่อพนักงานผู้ตรวจนับจาก AuthenticationProvider
       String currentUserName = 'App User';
       try {
         final authProvider =
             Provider.of<AuthenticationProvider>(context, listen: false);
         final user = authProvider.currentUser;
         if (user != null) {
-          currentUserName =
-              user.name.trim().isNotEmpty ? user.name.trim() : (user.email.isNotEmpty ? user.email : 'App User');
+          currentUserName = user.name.trim().isNotEmpty
+              ? user.name.trim()
+              : (user.email.isNotEmpty ? user.email : 'App User');
         }
       } catch (e) {
         debugPrint('⚠️ Cannot get auth user in StockCheck: $e');
       }
 
-      // ✅ Update ผ่าน API (บันทึก MySQL + Ledger)
       final success = await PosRepository().updateStock(
         stockUpdates,
         user: currentUserName,
@@ -461,106 +396,39 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
       );
 
       if (!mounted) return;
-      Navigator.pop(context); // Close loading dialog
+      Navigator.pop(context);
 
       final successCount = success ? stockUpdates.length : 0;
       final failCount = success ? 0 : stockUpdates.length;
 
       if (failCount == 0) {
-        SnackbarUtils.showLeft(context, '✅ บันทึกสต๊อกเรียบร้อย ($successCount รายการ)');
+        SnackbarUtils.showLeft(
+          context,
+          '✅ บันทึกสต๊อกเรียบร้อย ($successCount รายการ)',
+        );
         setState(() {
           _countedStock.clear();
           _scannedProducts.clear();
         });
-      } else {
-        // ...
       }
     } catch (e) {
       if (!mounted) return;
-      Navigator.pop(context); // Close loading dialog if error
-      // ...
+      Navigator.pop(context);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  void _showImportDialog() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('ดึงสต๊อกจากรายงานการทำงาน'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.today),
-              title: const Text('วันนี้'),
-              onTap: () {
-                Navigator.pop(ctx);
-                final now = DateTime.now();
-                _importLogs(
-                  DateTime(now.year, now.month, now.day),
-                  DateTime(now.year, now.month, now.day, 23, 59, 59),
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.history),
-              title: const Text('เมื่อวานนี้'),
-              onTap: () {
-                Navigator.pop(ctx);
-                final now = DateTime.now();
-                final yesterday = now.subtract(const Duration(days: 1));
-                _importLogs(
-                  DateTime(yesterday.year, yesterday.month, yesterday.day),
-                  DateTime(yesterday.year, yesterday.month, yesterday.day, 23,
-                      59, 59),
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.date_range),
-              title: const Text('7 วันย้อนหลัง'),
-              onTap: () {
-                Navigator.pop(ctx);
-                final now = DateTime.now();
-                final start = now.subtract(const Duration(days: 7));
-                _importLogs(
-                  start,
-                  DateTime(now.year, now.month, now.day, 23, 59, 59),
-                );
-              },
-            ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.calendar_month),
-              title: const Text('เลือกวันที่...'),
-              onTap: () async {
-                Navigator.pop(ctx);
-                final picked = await showDatePicker(
-                  context: context,
-                  initialDate: DateTime.now(),
-                  firstDate: DateTime(2020),
-                  lastDate: DateTime.now(),
-                );
-                if (picked != null) {
-                  _importLogs(
-                    DateTime(picked.year, picked.month, picked.day),
-                    DateTime(picked.year, picked.month, picked.day, 23, 59, 59),
-                  );
-                }
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _handleImportFromLogs() async {
+    final range = await StockImportDialog.show(context);
+    if (range != null) {
+      _importLogs(range.start, range.end);
+    }
   }
 
   Future<void> _importLogs(DateTime start, DateTime end) async {
     setState(() => _isLoading = true);
     try {
-      // 1. Fetch Logs จาก Firestore
       final service = AlertLogService();
       final logs = await service.getWorkLogsByDateRange(start, end);
 
@@ -571,7 +439,6 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
         return;
       }
 
-      // 2. Aggregate รายการสินค้าจากทุก Log
       final Map<String, double> aggregated = {};
       final Map<String, String> units = {};
       for (var log in logs) {
@@ -582,7 +449,6 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
         }
       }
 
-      // 3. ✅ ค้นหาสินค้าทีละชื่อผ่าน API (ไม่ต้องต่อ MySQL ตรงๆ)
       int matchCount = 0;
       int notFoundCount = 0;
       int tempIdCounter = -1;
@@ -592,20 +458,17 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
         final qty = entry.value;
         final unit = units[entry.key] ?? 'ชิ้น';
 
-        // ค้นหาผ่าน API
         PosProduct? match;
         try {
           final results = await _apiService.getProducts(search: name, limit: 5);
           if (results.isNotEmpty) {
             final nameLower = name.toLowerCase();
-            // Exact match ก่อน
             for (var p in results) {
               if (p.name.trim().toLowerCase() == nameLower) {
                 match = p;
                 break;
               }
             }
-            // Contains match
             match ??= results.firstWhere(
               (p) =>
                   p.name.contains(name) ||
@@ -632,15 +495,16 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
           _addProductToMap(tempProduct);
           _updateCount(tempProduct.id, qty);
           notFoundCount++;
-          debugPrint('⚠️ Not found in POS: "$name"');
         }
       }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('✅ ผูกสำเร็จ: $matchCount รายการ'
-                '${notFoundCount > 0 ? ' (ไม่พบใน POS: $notFoundCount)' : ''}'),
+            content: Text(
+              '✅ ผูกสำเร็จ: $matchCount รายการ'
+              '${notFoundCount > 0 ? ' (ไม่พบใน POS: $notFoundCount)' : ''}',
+            ),
             backgroundColor: notFoundCount == 0 ? Colors.green : Colors.orange,
           ),
         );
@@ -665,7 +529,7 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
           IconButton(
             icon: const Icon(Icons.download_for_offline),
             tooltip: 'ดึงข้อมูลจากรายงาน',
-            onPressed: _showImportDialog,
+            onPressed: _handleImportFromLogs,
           ),
           IconButton(
             icon: const Icon(Icons.save),
@@ -675,326 +539,91 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
       ),
       body: Column(
         children: [
-          // Search/Scan Bar with Dropdown Suggestions
           Padding(
             padding: const EdgeInsets.all(8.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: _searchController,
-                  focusNode: _focusNode,
-                  onChanged: _onSearchChanged,
-                  onSubmitted: _handleScan,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    labelText: 'พิมพ์ชื่อสินค้า หรือสแกนบาร์โค้ด',
-                    hintText: 'เช่น ปูน, สายไฟ, ท่อ, หรือรหัสบาร์โค้ด',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_searchController.text.isNotEmpty)
-                          IconButton(
-                            icon: const Icon(Icons.clear, color: Colors.grey),
-                            tooltip: 'ล้างคำค้นหา',
-                            onPressed: () {
-                              _searchController.clear();
-                              _searchDebounce?.cancel();
-                              setState(_suggestions.clear);
-                              _focusNode.requestFocus();
-                            },
-                          ),
-                        IconButton(
-                          icon: const Icon(Icons.qr_code_scanner),
-                          tooltip: 'เปิดกล้องสแกน',
-                          onPressed: () async {
-                            final code = await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) => const ScannerScreen()),
-                            );
-                            if (code != null && code is String) {
-                              _handleScan(code);
-                            }
-                          },
-                        ),
-                      ],
-                    ),
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                // Dropdown Suggestions List
-                if (_suggestions.isNotEmpty)
-                  Container(
-                    margin: const EdgeInsets.only(top: 4),
-                    constraints: const BoxConstraints(maxHeight: 250),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      border: Border.all(color: Colors.orange.shade300, width: 1.5),
-                      borderRadius: BorderRadius.circular(8),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.08),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 6),
-                          color: Colors.orange.shade50,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'ผลการค้นหา (${_suggestions.length} รายการ - แตะเพื่อเลือก):',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.orange.shade900,
-                                ),
-                              ),
-                              GestureDetector(
-                                onTap: () => setState(_suggestions.clear),
-                                child: const Icon(Icons.close, size: 18, color: Colors.grey),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Flexible(
-                          child: ListView.separated(
-                            shrinkWrap: true,
-                            itemCount: _suggestions.length,
-                            separatorBuilder: (_, __) => const Divider(height: 1),
-                            itemBuilder: (ctx, index) {
-                              final p = _suggestions[index];
-                              final hasImg = p.imageUrl != null && p.imageUrl!.trim().isNotEmpty;
-                              return ListTile(
-                                dense: true,
-                                leading: const Icon(Icons.inventory_2, color: Colors.orange),
-                                title: Text(
-                                  p.name,
-                                  style: const TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                                subtitle: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        'บาร์โค้ด: ${p.barcode.isEmpty ? "-" : p.barcode} • สต๊อก: ${p.stockQuantity.toStringAsFixed(0)}',
-                                        style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    if (hasImg)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                        decoration: BoxDecoration(
-                                          color: Colors.green.shade50,
-                                          borderRadius: BorderRadius.circular(4),
-                                          border: Border.all(color: Colors.green.shade300, width: 0.5),
-                                        ),
-                                        child: Text(
-                                          '📷 มีรูปแล้ว',
-                                          style: TextStyle(color: Colors.green.shade800, fontSize: 10, fontWeight: FontWeight.bold),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                trailing: Text(
-                                  '฿${p.retailPrice.toStringAsFixed(0)}',
-                                  style: const TextStyle(
-                                    color: Colors.green,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                onTap: () => _selectSuggestion(p),
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
+            child: StockSearchBar(
+              controller: _searchController,
+              focusNode: _focusNode,
+              onChanged: _onSearchChanged,
+              onSubmitted: _handleScan,
+              onClear: () {
+                _searchController.clear();
+                _searchDebounce?.cancel();
+                setState(_suggestions.clear);
+                _focusNode.requestFocus();
+              },
+              onOpenScanner: () async {
+                final code = await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ScannerScreen()),
+                );
+                if (code != null && code is String) {
+                  _handleScan(code);
+                }
+              },
+              suggestions: _suggestions,
+              onSelectSuggestion: _selectSuggestion,
+              onClearSuggestions: () => setState(_suggestions.clear),
             ),
           ),
           if (_isLoading) const LinearProgressIndicator(),
 
-          // List Header
+          // Table Header
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             color: Colors.grey.shade200,
             child: const Row(
               children: [
                 Expanded(
-                    flex: 4,
-                    child: Text('สินค้า',
-                        style: TextStyle(fontWeight: FontWeight.bold))),
+                  flex: 4,
+                  child: Text('สินค้า', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
                 Expanded(
-                    flex: 2,
-                    child: Text('ระบบ',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontWeight: FontWeight.bold))),
+                  flex: 2,
+                  child: Text('ระบบ', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
                 Expanded(
-                    flex: 3,
-                    child: Text('นับได้',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontWeight: FontWeight.bold))),
-                SizedBox(width: 40), // Delete icon space
+                  flex: 3,
+                  child: Text('นับได้', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+                SizedBox(width: 40),
               ],
             ),
           ),
 
-          // Product List
+          // Products List
           Expanded(
             child: _scannedProducts.isEmpty
                 ? Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.inventory,
-                            size: 80, color: Colors.grey.shade300),
+                        Icon(Icons.inventory, size: 80, color: Colors.grey.shade300),
                         const SizedBox(height: 10),
-                        Text('พิมพ์ชื่อหรือสแกนเพื่อเพิ่มรายการสินค้า',
-                            style: TextStyle(color: Colors.grey.shade600)),
+                        Text(
+                          'พิมพ์ชื่อหรือสแกนเพื่อเพิ่มรายการสินค้า',
+                          style: TextStyle(color: Colors.grey.shade600),
+                        ),
                       ],
                     ),
                   )
                 : ListView.separated(
                     itemCount: _scannedProducts.length,
                     separatorBuilder: (ctx, i) => const Divider(height: 1),
+                    // ignore: deprecated_member_use
                     cacheExtent: 500,
                     itemBuilder: (ctx, i) {
                       final p = _scannedProducts[i];
                       final sysStock = p.stockQuantity.toDouble();
                       final count = _countedStock[p.id] ?? sysStock;
-                      final diff = count - sysStock;
 
-                      return Container(
-                        color: diff != 0 ? Colors.yellow.shade50 : Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 8),
-                        child: Row(
-                          children: [
-                            // Product Name & Image Badge
-                            Expanded(
-                              flex: 4,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(p.name,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold)),
-                                  const SizedBox(height: 3),
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 3,
-                                    crossAxisAlignment: WrapCrossAlignment.center,
-                                    children: [
-                                      if (p.barcode.isNotEmpty)
-                                        Text(p.barcode,
-                                            style: const TextStyle(
-                                                fontSize: 12, color: Colors.grey)),
-                                      _buildImageStatusBadge(p, i),
-                                    ],
-                                  ),
-                                  if (diff != 0) ...[
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      'Diff: ${diff > 0 ? "+${diff.toStringAsFixed(0)}" : diff.toStringAsFixed(0)}',
-                                      style: TextStyle(
-                                          color: diff > 0
-                                              ? Colors.green
-                                              : Colors.red,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            // System Stock
-                            Expanded(
-                              flex: 1,
-                              child: Text(
-                                sysStock.toStringAsFixed(0),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(color: Colors.grey),
-                              ),
-                            ),
-                            // Counted Input
-                            Expanded(
-                              flex: 3,
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(
-                                        Icons.remove_circle_outline,
-                                        color: Colors.red),
-                                    onPressed: () =>
-                                        _updateCount(p.id, count - 1),
-                                    constraints: const BoxConstraints(),
-                                    padding: EdgeInsets.zero,
-                                    iconSize: 22,
-                                  ),
-                                  InkWell(
-                                    onTap: () => _showEditCountDialog(p, count),
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: Container(
-                                      constraints:
-                                          const BoxConstraints(minWidth: 36),
-                                      alignment: Alignment.center,
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 4, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        border: Border.all(
-                                            color: Colors.grey.shade300),
-                                        borderRadius:
-                                            BorderRadius.circular(4),
-                                        color: Colors.grey.shade50,
-                                      ),
-                                      child: Text(
-                                        count.toStringAsFixed(0),
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 18),
-                                      ),
-                                    ),
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.add_circle_outline,
-                                        color: Colors.green),
-                                    onPressed: () =>
-                                        _updateCount(p.id, count + 1),
-                                    constraints: const BoxConstraints(),
-                                    padding: EdgeInsets.zero,
-                                    iconSize: 22,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            // Remove Action
-                            SizedBox(
-                              width: 32,
-                              child: IconButton(
-                                icon:
-                                    const Icon(Icons.close, color: Colors.grey),
-                                onPressed: () => _removeProduct(p.id),
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(),
-                              ),
-                            ),
-                          ],
-                        ),
+                      return StockCheckItemTile(
+                        product: p,
+                        count: count,
+                        onUpdateCount: (val) => _updateCount(p.id, val),
+                        onShowEditDialog: () => _showEditCountDialog(p, count),
+                        onRemove: () => _removeProduct(p.id),
+                        onPickAndUploadImage: () => _pickAndUploadProductImage(p, i),
                       );
                     },
                   ),
