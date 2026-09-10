@@ -220,6 +220,17 @@ class PosApiService {
     return response as Map<String, dynamic>;
   }
 
+  // ✅ Generic Raw PUT — ส่ง JSON body ไปยัง path ด้วย HTTP PUT
+  Future<Map<String, dynamic>> putRaw(String path, dynamic body) async {
+    final response = await _sendRequest(
+      method: 'PUT',
+      path: path.startsWith('/api/v1') ? path : '/api/v1$path',
+      body: body,
+    );
+    if (response == null) return {'success': true};
+    return response as Map<String, dynamic>;
+  }
+
   // ✅ Generic Raw DELETE
   Future<Map<String, dynamic>> deleteRaw(String path) async {
     final response = await _sendRequest(

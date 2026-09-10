@@ -9,6 +9,7 @@ import 'package:s_link/features/auth/services/auth_service.dart';
 import 'package:s_link/features/auth/services/user_service.dart';
 import 'package:s_link/features/auth/models/user.dart';
 import 'package:s_link/features/auth/models/user_role.dart';
+import 'package:s_link/core/services/fcm_token_service.dart';
 
 class AuthenticationProvider with ChangeNotifier {
   final AuthService _authService;
@@ -128,7 +129,8 @@ class AuthenticationProvider with ChangeNotifier {
       _currentUser = await _authService.login(username, password);
       if (_currentUser != null) {
         log('Auth State: Profile loaded for ${_currentUser!.name} (Role: ${_currentUser!.role.name})');
-        // API URL is configured locally — no longer synced from Firebase
+        // ลงทะเบียน FCM token หลัง login สำเร็จ (fire-and-forget)
+        FcmTokenService.registerToken();
       }
 
       _isLoading = false;
@@ -147,6 +149,9 @@ class AuthenticationProvider with ChangeNotifier {
       notifyListeners();
 
       _userService.unsubscribeAllTopics();
+
+      // ลบ FCM token ออกจาก Backend ก่อน logout
+      await FcmTokenService.clearToken();
 
       await _authService.logout();
       _currentUser = null;
