@@ -42,6 +42,7 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
   PaymentAction? _paymentAction;
   double? _qrTransferAmount;
   final TextEditingController _codAmountController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
 
   bool get _isUnpaidJob =>
       !widget.job.isPaid && widget.job.price != null && widget.job.price! > 0;
@@ -60,6 +61,7 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
   @override
   void dispose() {
     _codAmountController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -190,7 +192,14 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
 
   Future<void> _getCurrentLocationAndSubmit() async {
     if (_isUnpaidJob && _paymentAction == null) {
-      _showError('⚠️ กรุณาระบุสถานะการเงิน: รับเงินแล้ว (COD) หรือ ลูกค้าเซ็นลงบัญชี');
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          120.0,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOut,
+        );
+      }
+      _showError('⚠️ บิลนี้ยังไม่ชำระเงิน กรุณาแตะเลือกในกรอบสีแดงด้านบนก่อนปิดงาน');
       return;
     }
 
@@ -390,6 +399,7 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
         foregroundColor: Colors.white,
       ),
       body: SingleChildScrollView(
+        controller: _scrollController,
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -438,12 +448,12 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
             // 🔘 ปุ่มยืนยันปิดงาน
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 52,
               child: ElevatedButton.icon(
                 onPressed: _isLoading ? null : _getCurrentLocationAndSubmit,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: (_isUnpaidJob && _paymentAction == null)
-                      ? Colors.grey.shade600
+                      ? Colors.red.shade700
                       : ((_isUnpaidJob && _paymentAction == PaymentAction.cod)
                           ? Colors.orange.shade800
                           : (_isUnpaidJob
@@ -451,7 +461,7 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
                               : Colors.green)),
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
                 icon: _isLoading
@@ -461,7 +471,7 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
                         child: CircularProgressIndicator(
                             color: Colors.white, strokeWidth: 2))
                     : Icon((_isUnpaidJob && _paymentAction == null)
-                        ? Icons.warning_amber_rounded
+                        ? Icons.touch_app
                         : ((_isUnpaidJob && _paymentAction == PaymentAction.cod)
                             ? Icons.payments
                             : Icons.check_circle)),
@@ -469,13 +479,13 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
                   _isLoading
                       ? 'กำลังบันทึกข้อมูล...'
                       : (_isUnpaidJob && _paymentAction == null)
-                          ? '⚠️ กรุณาเลือกสถานะการเงินก่อนปิดงาน'
+                          ? '⚠️ กรุณาแตะเลือกสถานะเงินด้านบนก่อน'
                           : ((_isUnpaidJob && _paymentAction == PaymentAction.cod)
                               ? 'ยืนยันปิดงาน + รับเงิน (COD)'
                               : (_isUnpaidJob
                                   ? 'ยืนยันปิดงาน (ลูกค้าเซ็นลงบัญชี)'
                                   : 'ยืนยันการปิดงาน')),
-                  style: const TextStyle(fontSize: 17),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ),
             ),

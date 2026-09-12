@@ -81,23 +81,72 @@ class CodPaymentCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: paymentAction == null
-            ? Colors.amber.shade50
+            ? Colors.red.shade50
             : (paymentAction == PaymentAction.cod
                 ? Colors.orange.shade50
                 : Colors.indigo.shade50),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: paymentAction == null
-              ? Colors.amber.shade600
+              ? Colors.red.shade600
               : (paymentAction == PaymentAction.cod
                   ? Colors.orange.shade400
                   : Colors.indigo.shade400),
-          width: 2.0,
+          width: paymentAction == null ? 2.5 : 2.0,
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 🚨 กรอบเตือนสีแดงตัวใหญ่ชัดเจน เมื่อยังไม่ได้เลือกสถานะเงิน
+          if (paymentAction == null) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.red.shade600,
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.red.shade200,
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.error_outline, color: Colors.white, size: 24),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '⚠️ บิลนี้ยังไม่ชำระเงิน! (ยอด ฿${(job.price ?? 0).toStringAsFixed(2)})',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    '👉 จำเป็นต้องแตะเลือก 1 ข้อด้านล่างนี้เพื่อปิดงาน:',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -116,20 +165,35 @@ class CodPaymentCard extends StatelessWidget {
             width: double.infinity,
             child: SegmentedButton<PaymentAction>(
               emptySelectionAllowed: true,
+              style: SegmentedButton.styleFrom(
+                selectedBackgroundColor: paymentAction == PaymentAction.cod
+                    ? Colors.orange.shade600
+                    : Colors.indigo.shade600,
+                selectedForegroundColor: Colors.white,
+                backgroundColor: paymentAction == null ? Colors.white : null,
+              ),
               segments: const [
                 ButtonSegment(
                   value: PaymentAction.cod,
-                  label: Text(
-                    '💵 เก็บเงินแล้ว (COD)',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                  label: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      '💵 เก็บเงินแล้ว\n(COD/โอน)',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                    ),
                   ),
                   icon: Icon(Icons.payments),
                 ),
                 ButtonSegment(
                   value: PaymentAction.credit,
-                  label: Text(
-                    '📝 เซ็นลงบัญชี (ยังไม่จ่าย)',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                  label: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      '📝 เซ็นลงบัญชี\n(บิลเชื่อ)',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                    ),
                   ),
                   icon: Icon(Icons.edit_note),
                 ),
@@ -147,25 +211,25 @@ class CodPaymentCard extends StatelessWidget {
               margin: const EdgeInsets.only(top: 14),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: Colors.amber.shade100,
+                color: Colors.red.shade100,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.amber.shade800),
+                border: Border.all(color: Colors.red.shade400),
               ),
               child: Row(
                 children: [
                   Icon(
-                    Icons.warning_amber_rounded,
-                    color: Colors.amber.shade900,
+                    Icons.touch_app,
+                    color: Colors.red.shade900,
                     size: 24,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '⚠️ กรุณาแตะเลือกด้านบน: "เก็บเงินแล้ว" หรือ "เซ็นลงบัญชี"',
+                      'แตะเลือก "💵 เก็บเงินแล้ว" หรือ "📝 เซ็นลงบัญชี" ด้านบนก่อน',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
-                        color: Colors.amber.shade900,
+                        color: Colors.red.shade900,
                       ),
                     ),
                   ),
