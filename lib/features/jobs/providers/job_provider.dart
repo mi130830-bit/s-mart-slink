@@ -283,14 +283,58 @@ class JobProvider with ChangeNotifier {
         _jobService.getJobsByStatus('pending').listen((jobs) {
       // Check for new jobs → แจ้งเตือน + trigger syncDown
       if (_pendingJobs.isNotEmpty && jobs.length > _pendingJobs.length) {
-        final newCount = jobs.length - _pendingJobs.length;
-        NotificationService.showLocalNotification(
-          title: 'มีงานส่งของใหม่!',
-          body: 'มีงานใหม่เข้ามา $newCount งาน',
-        );
+        final existingIds = _pendingJobs.map((j) => j.id).toSet();
+        final addedJobs = jobs.where((j) => !existingIds.contains(j.id)).toList();
+
+        final newDeliveryJobs = addedJobs.where((j) {
+          final isPickupType =
+              j.jobType == 'pickup' || j.jobType == 'customer_pickup';
+          final isWalkIn = j.customer.name.toLowerCase().contains('walk-in');
+          return !isPickupType && !isWalkIn;
+        }).toList();
+
+        final newPickupJobs = addedJobs.where((j) {
+          final isPickupType =
+              j.jobType == 'pickup' || j.jobType == 'customer_pickup';
+          final isWalkIn = j.customer.name.toLowerCase().contains('walk-in');
+          return isPickupType || isWalkIn;
+        }).toList();
+
+        if (role == 'driver') {
+          // 🚚 สำหรับคนขับ: แจ้งเตือนเฉพาะงานจัดส่งจริงเท่านั้น (ไม่แจ้งงานลูกค้ารับเอง)
+          if (newDeliveryJobs.isNotEmpty) {
+            NotificationService.showLocalNotification(
+              title: '🚚 มีงานจัดส่งใหม่!',
+              body: 'มีงานจัดส่งใหม่เข้ามา ${newDeliveryJobs.length} งาน',
+            );
+          }
+        } else {
+          // 📦 สำหรับ Admin / Requester / หน้าร้าน: แยกแยะประเภทงานชัดเจน
+          if (newDeliveryJobs.isNotEmpty && newPickupJobs.isNotEmpty) {
+            NotificationService.showLocalNotification(
+              title: '🔔 มีรายการงานใหม่!',
+              body:
+                  'งานส่งของ ${newDeliveryJobs.length} งาน | รับเอง ${newPickupJobs.length} รายการ',
+            );
+          } else if (newDeliveryJobs.isNotEmpty) {
+            NotificationService.showLocalNotification(
+              title: '🚚 มีงานจัดส่งใหม่!',
+              body: 'มีงานจัดส่งใหม่เข้ามา ${newDeliveryJobs.length} งาน',
+            );
+          } else if (newPickupJobs.isNotEmpty) {
+            NotificationService.showLocalNotification(
+              title: '📦 ลูกค้ารับของเองที่ร้าน',
+              body:
+                  'มีรายการลูกค้ารับของเองเข้ามาใหม่ ${newPickupJobs.length} รายการ',
+            );
+          }
+        }
+
         // [M2] Trigger sync เพื่อดึงข้อมูลบิลล่าสุดมาเก็บในมือถือ
-        log('[JobProvider] New job detected in Firebase, triggering syncDown...');
-        syncAndRefreshJobs();
+        if (addedJobs.isNotEmpty) {
+          log('[JobProvider] New job detected in Firebase, triggering syncDown...');
+          syncAndRefreshJobs();
+        }
       }
 
       _pendingJobs = jobs;

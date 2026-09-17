@@ -322,7 +322,7 @@ class _PoScanScreenState extends State<PoScanScreen> {
                               ),
                               SizedBox(height: 2),
                               Text(
-                                'ถ่ายรูปใบส่งของ/บิลสินค้า (ได้หลายหน้า) แล้วกดส่งได้ทันที! Gemini 3.8 จะช่วยดึงรายการสร้าง PO ให้ค่ะ',
+                                'ถ่ายรูปใบส่งของ/บิลสินค้า (ได้หลายหน้า) แล้วกดส่งได้ทันที! ระบบ AI เจนนี่ (Vision Engine) จะช่วยดึงรายการสร้าง PO ให้ค่ะ',
                                 style: TextStyle(fontSize: 12, color: Colors.black87),
                               ),
                             ],

@@ -66,8 +66,12 @@ class _AdminLeaveControlViewState extends State<_AdminLeaveControlView> {
   String _leaveType = 'PERSONAL';
   String _leaveFormat = 'FULL_DAY';
 
-  DateTime _startDate = DateTime.now();
-  DateTime _endDate = DateTime.now();
+  DateTime _startDate = DateTime.now().hour >= 15
+      ? DateTime.now().add(const Duration(days: 1))
+      : DateTime.now();
+  DateTime _endDate = DateTime.now().hour >= 15
+      ? DateTime.now().add(const Duration(days: 1))
+      : DateTime.now();
 
   TimeOfDay _startTime = const TimeOfDay(hour: 8, minute: 0);
   TimeOfDay _endTime = const TimeOfDay(hour: 17, minute: 0);

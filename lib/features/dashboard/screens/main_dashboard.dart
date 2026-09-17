@@ -19,6 +19,7 @@ import 'package:s_link/features/hr/screens/hr_advance_money_screen.dart';
 import 'package:s_link/features/settings/screens/settings_screen.dart';
 import 'package:s_link/features/pos/screens/paint_mixer_screen.dart';
 import 'package:s_link/features/pos/screens/po_scan_screen.dart';
+import 'package:s_link/features/pos/screens/price_check_screen.dart';
 import 'package:s_link/features/chat/screens/team_chat_screen.dart';
 import 'package:s_link/features/chat/providers/chat_provider.dart';
 
@@ -158,8 +159,9 @@ class MainDashboard extends StatelessWidget {
                       _buildMenuCard(
                         context,
                         title: 'สแกนอัจฉริยะ AI',
+                        subtitle: 'ผสมสี, สแกนบิล PO 📸',
                         icon: Icons.auto_awesome,
-                        color: Colors.indigo,
+                        color: Colors.deepPurple,
                         onTap: () => _showAiHubSheet(context),
                       ),
 
@@ -292,56 +294,246 @@ class MainDashboard extends StatelessWidget {
   void _showAiHubSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+        child: SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Row(
+              // Handle bar
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+
+              // Header with AI Status Badge
+              Row(
                 children: [
-                  Icon(Icons.auto_awesome, color: Colors.indigo, size: 24),
-                  SizedBox(width: 8),
-                  Text(
-                    'ศูนย์สแกน AI อัจฉริยะ (Smart Scanner)',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.indigo),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Colors.indigo.shade600, Colors.deepPurple.shade600],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.auto_awesome, color: Colors.white, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'ศูนย์สแกน AI อัจฉริยะ',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1E293B),
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'ระบบวิเคราะห์ภาพและถอดข้อมูลอัตโนมัติ',
+                          style: TextStyle(fontSize: 12, color: Colors.black54),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.green.shade50,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: Colors.green.shade300),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: const BoxDecoration(
+                            color: Colors.green,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          'AI พร้อมใช้งาน',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.green.shade800,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: Colors.indigo.shade50, shape: BoxShape.circle),
-                  child: const Icon(Icons.palette, color: Colors.indigo),
-                ),
-                title: const Text('🎨 ผสมสี (Paint Mixer AI)', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('ถ่ายรูปจอสูตรสี & จอราคา เพื่อเช็คราคาและตัดสต็อก'),
-                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              const SizedBox(height: 20),
+
+              // 1. ผสมสี (Paint Mixer AI)
+              _buildAiHubItem(
+                context,
+                title: '🎨 ผสมสี (Paint Mixer AI)',
+                subtitle: 'ถ่ายรูปจอสูตรสี & จอราคา เพื่อเช็คราคาและตัดสต็อกแม่สี',
+                badgeText: 'Vision AI',
+                badgeColor: Colors.indigo,
+                icon: Icons.palette,
+                iconColor: Colors.indigo,
+                bgColor: Colors.indigo.shade50,
                 onTap: () {
                   Navigator.pop(ctx);
                   _navigateTo(context, const PaintMixerScreen());
                 },
               ),
-              const Divider(),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: Colors.teal.shade50, shape: BoxShape.circle),
-                  child: Icon(Icons.document_scanner, color: Colors.teal.shade700),
-                ),
-                title: const Text('📋 สแกนบิลรับของเข้า (PO AI)', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('ถ่ายรูปบิลสินค้า/ใบส่งของ สร้างใบสั่งซื้อ PO เข้า POS'),
-                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              const SizedBox(height: 12),
+
+              // 2. สแกนบิลรับของเข้า (PO AI)
+              _buildAiHubItem(
+                context,
+                title: '📋 สแกนบิลรับของเข้า (PO AI)',
+                subtitle: 'ถ่ายรูปใบส่งของ/บิลสินค้า เข้าคิวสร้างใบสั่งซื้อเข้า POS',
+                badgeText: 'Auto PO',
+                badgeColor: Colors.teal.shade700,
+                icon: Icons.document_scanner,
+                iconColor: Colors.teal.shade700,
+                bgColor: Colors.teal.shade50,
                 onTap: () {
                   Navigator.pop(ctx);
                   _navigateTo(context, const PoScanScreen());
                 },
               ),
+              const SizedBox(height: 12),
+
+              // 3. สแกนบาร์โค้ดสินค้า (Quick Barcode)
+              _buildAiHubItem(
+                context,
+                title: '🔍 สแกนบาร์โค้ดสินค้า (Quick Scan)',
+                subtitle: 'สแกนเช็คราคา สต็อกคงเหลือ และข้อมูลสินค้าหน้าร้าน',
+                badgeText: 'Live Price',
+                badgeColor: Colors.orange.shade800,
+                icon: Icons.qr_code_scanner,
+                iconColor: Colors.orange.shade800,
+                bgColor: Colors.orange.shade50,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _navigateTo(context, const PriceCheckScreen());
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAiHubItem(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required String badgeText,
+    required Color badgeColor,
+    required IconData icon,
+    required Color iconColor,
+    required Color bgColor,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: bgColor.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: iconColor.withValues(alpha: 0.2)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: iconColor.withValues(alpha: 0.15),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Icon(icon, color: iconColor, size: 24),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: Color(0xFF1E293B),
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: badgeColor.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            badgeText,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: badgeColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade700,
+                        height: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.arrow_forward_ios, size: 14, color: Colors.grey.shade400),
             ],
           ),
         ),

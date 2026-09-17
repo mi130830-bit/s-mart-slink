@@ -25,18 +25,59 @@ class LeaveRequestDialog extends StatefulWidget {
 class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
   String _leaveType = 'PERSONAL';
   String _leaveFormat = 'FULL_DAY';
-  DateTime _startDate = DateTime.now();
-  DateTime _endDate = DateTime.now();
+  static DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
+
+  late DateTime _startDate;
+  late DateTime _endDate;
   final TextEditingController _reasonController = TextEditingController();
   bool _isSubmitting = false;
 
   final DateFormat _dateFormat = DateFormat('dd/MM/yyyy');
 
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    // ถ้าเวลา 15:00 น. เป็นต้นไป ให้ตั้งต้นเป็น "วันพรุ่งนี้" อัตโนมัติ
+    if (now.hour >= 15) {
+      final tomorrow = _dateOnly(now.add(const Duration(days: 1)));
+      _startDate = tomorrow;
+      _endDate = tomorrow;
+    } else {
+      final today = _dateOnly(now);
+      _startDate = today;
+      _endDate = today;
+    }
+  }
+
+  String _formatThaiDateLabel(DateTime dt) {
+    final now = _dateOnly(DateTime.now());
+    final tomorrow = now.add(const Duration(days: 1));
+    final target = _dateOnly(dt);
+
+    const thaiDays = ['', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.', 'อา.'];
+    const thaiMonths = ['', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+    final dayName = thaiDays[dt.weekday];
+    final monthName = thaiMonths[dt.month];
+    final year = (dt.year + 543).toString().substring(2);
+
+    if (target == now) {
+      return 'วันนี้ ($dayName ${dt.day} $monthName $year)';
+    } else if (target == tomorrow) {
+      return 'พรุ่งนี้ ($dayName ${dt.day} $monthName $year)';
+    } else {
+      return '$dayName ${dt.day} $monthName $year';
+    }
+  }
+
   double get _totalDays {
     if (_leaveFormat == 'HALF_DAY_MORNING' || _leaveFormat == 'HALF_DAY_AFTERNOON') {
       return 0.5;
     }
-    final diff = _endDate.difference(_startDate).inDays;
+    final start = _dateOnly(_startDate);
+    final end = _dateOnly(_endDate);
+    final diff = end.difference(start).inDays;
     return (diff >= 0 ? diff + 1 : 1).toDouble();
   }
 
@@ -50,14 +91,15 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
     );
 
     if (picked != null) {
+      final clean = _dateOnly(picked);
       setState(() {
         if (isStart) {
-          _startDate = picked;
+          _startDate = clean;
           if (_endDate.isBefore(_startDate)) {
             _endDate = _startDate;
           }
         } else {
-          _endDate = picked;
+          _endDate = clean;
           if (_endDate.isBefore(_startDate)) {
             _startDate = _endDate;
           }
@@ -79,9 +121,185 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
     }
   }
 
+  Future<bool?> _showConfirmDialog(BuildContext context, String reason) {
+    final now = _dateOnly(DateTime.now());
+    final tomorrow = now.add(const Duration(days: 1));
+    final start = _dateOnly(_startDate);
+    final end = _dateOnly(_endDate);
+
+    String relativeTag = '';
+    Color tagColor = Colors.indigo;
+    if (start == now) {
+      relativeTag = ' [วันนี้]';
+      tagColor = DateTime.now().hour >= 15 ? Colors.deepOrange : Colors.indigo;
+    } else if (start == tomorrow) {
+      relativeTag = ' [วันพรุ่งนี้]';
+      tagColor = Colors.green.shade700;
+    }
+
+    String formatText = '';
+    if (_leaveFormat == 'FULL_DAY') {
+      formatText = _totalDays > 1 ? 'เต็มวัน ($_totalDays วัน)' : 'เต็มวัน (1.0 วัน)';
+    } else if (_leaveFormat == 'HALF_DAY_MORNING') {
+      formatText = 'ครึ่งวันเช้า (0.5 วัน)';
+    } else {
+      formatText = 'ครึ่งวันบ่าย (0.5 วัน)';
+    }
+
+    String typeText = '';
+    switch (_leaveType.toUpperCase()) {
+      case 'SICK':
+        typeText = 'ลาป่วย 🤒';
+        break;
+      case 'PERSONAL':
+        typeText = 'ลากิจ 🚗';
+        break;
+      case 'VACATION':
+        typeText = 'พักร้อน 🏖️';
+        break;
+      default:
+        typeText = 'ลางาน';
+    }
+
+    String dateSummary = '';
+    if (_leaveFormat == 'FULL_DAY' && start != end) {
+      dateSummary = '${_formatThaiDateLabel(_startDate)} ถึง ${_formatThaiDateLabel(_endDate)}';
+    } else {
+      dateSummary = _formatThaiDateLabel(_startDate);
+    }
+
+    String questionText = '';
+    if (_leaveFormat == 'FULL_DAY' && start != end) {
+      questionText = 'คุณต้องการยื่นขอลางานตั้งแต่วันที่ ${_dateFormat.format(_startDate)} ถึง ${_dateFormat.format(_endDate)} เนื่องจาก "$reason" ถูกต้องหรือไม่?';
+    } else if (start == tomorrow) {
+      questionText = 'คุณต้องการยื่นขอลางานสำหรับ "วันพรุ่งนี้" เนื่องจาก "$reason" ถูกต้องหรือไม่?';
+    } else if (start == now) {
+      if (DateTime.now().hour >= 15) {
+        questionText = '⚠️ ตอนนี้เลย 15:00 น. แล้ว คุณต้องการยื่นขอลางานสำหรับ "วันนี้" แน่ใจหรือไม่? (หากต้องการลาวันพรุ่งนี้ กรุณากดกลับไปแก้ไข)';
+      } else {
+        questionText = 'คุณต้องการยื่นขอลางานสำหรับ "วันนี้" เนื่องจาก "$reason" ถูกต้องหรือไม่?';
+      }
+    } else {
+      questionText = 'คุณต้องการยื่นขอลางานวันที่ ${_dateFormat.format(_startDate)} เนื่องจาก "$reason" ถูกต้องหรือไม่?';
+    }
+
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.indigo.shade50,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.help_outline, color: Colors.indigo, size: 28),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'ยืนยันการส่งใบลา',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('📅 วันที่ลา: ', style: TextStyle(fontWeight: FontWeight.bold)),
+                      Expanded(
+                        child: Text(
+                          '$dateSummary$relativeTag',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: tagColor,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Text('⏰ รูปแบบ: ', style: TextStyle(fontWeight: FontWeight.bold)),
+                      Text(formatText),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Text('🏷️ ประเภท: ', style: TextStyle(fontWeight: FontWeight.bold)),
+                      Text(typeText),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('📝 เหตุผล: ', style: TextStyle(fontWeight: FontWeight.bold)),
+                      Expanded(child: Text(reason)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              questionText,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: (start == now && DateTime.now().hour >= 15) ? Colors.deepOrange : Colors.black87,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('กลับไปแก้ไข', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.indigo,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text('✅ ยืนยันส่งใบลา'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _submit() async {
     final rawReason = _reasonController.text.trim();
     final reason = rawReason.isEmpty ? _defaultReason(_leaveType) : rawReason;
+
+    final confirmed = await _showConfirmDialog(context, reason);
+    if (confirmed != true) return;
+    if (!mounted) return;
 
     setState(() => _isSubmitting = true);
 
@@ -263,7 +481,13 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
                             children: [
                               const Icon(Icons.calendar_today, size: 16, color: Colors.indigo),
                               const SizedBox(width: 8),
-                              Text(_dateFormat.format(_startDate)),
+                              Expanded(
+                                child: Text(
+                                  _formatThaiDateLabel(_startDate),
+                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -292,7 +516,13 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
                               children: [
                                 const Icon(Icons.event, size: 16, color: Colors.indigo),
                                 const SizedBox(width: 8),
-                                Text(_dateFormat.format(_endDate)),
+                                Expanded(
+                                  child: Text(
+                                    _formatThaiDateLabel(_endDate),
+                                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -302,6 +532,50 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
                   ),
               ],
             ),
+            if (_startDate == _dateOnly(DateTime.now().add(const Duration(days: 1))) && DateTime.now().hour >= 15)
+              Container(
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.green.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.green.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.auto_awesome, size: 16, color: Colors.green.shade700),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '✨ ตั้งต้นเป็น "วันพรุ่งนี้" อัตโนมัติ (หลัง 15:00 น.)',
+                        style: TextStyle(fontSize: 12, color: Colors.green.shade800, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else if (_startDate == _dateOnly(DateTime.now()) && DateTime.now().hour >= 15)
+              Container(
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.amber.shade300),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded, size: 16, color: Colors.amber.shade800),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '⚠️ คุณกำลังเลือก "วันนี้" (เลย 15:00 น. แล้ว หากต้องการลาพรุ่งนี้โปรดเลือกวันที่ใหม่)',
+                        style: TextStyle(fontSize: 12, color: Colors.amber.shade900, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 8),
             Text(
               'รวมจำนวน: ${_totalDays.toStringAsFixed(1)} วัน',

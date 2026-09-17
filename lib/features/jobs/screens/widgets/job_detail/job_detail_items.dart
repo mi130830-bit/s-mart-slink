@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:s_link/features/jobs/models/job.dart';
 
 class JobDetailItems extends StatelessWidget {
@@ -93,13 +94,30 @@ class JobDetailItems extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'ยอดบิล (ชำระเงินแล้ว):',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.green),
+                    const Expanded(
+                      child: Text(
+                        'ยอดบิล (ชำระเงินแล้ว):',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.green,
+                        ),
+                      ),
                     ),
-                    Text(
-                      '฿${job.price!.toStringAsFixed(2)}',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.green),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          '฿${NumberFormat('#,##0.00').format(job.price ?? 0.0)}',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.green,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -107,20 +125,35 @@ class JobDetailItems extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      job.isWalkIn ? 'ยอดรอเก็บเงินปลายทาง (COD):' : 'ยอดบิลรอจัดการ (COD/ลงบัญชี):',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: job.isWalkIn ? Colors.red.shade700 : Colors.orange.shade800,
+                    Expanded(
+                      child: Text(
+                        job.isWalkIn
+                            ? 'ยอดรอเก็บเงินปลายทาง (COD):'
+                            : 'ยอดรอจัดการ (COD/ลงบัญชี):',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: job.isWalkIn
+                              ? Colors.red.shade700
+                              : Colors.orange.shade800,
+                        ),
                       ),
                     ),
-                    Text(
-                      '฿${job.price!.toStringAsFixed(2)}',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: job.isWalkIn ? Colors.red.shade700 : Colors.orange.shade800,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          '฿${NumberFormat('#,##0.00').format(job.price ?? 0.0)}',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: job.isWalkIn
+                                ? Colors.red.shade700
+                                : Colors.orange.shade800,
+                          ),
+                        ),
                       ),
                     ),
                   ],
