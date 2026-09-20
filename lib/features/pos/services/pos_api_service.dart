@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 import 'package:s_link/features/pos/models/pos_product.dart';
 import 'package:s_link/features/pos/models/pos_customer.dart';
+import 'package:s_link/features/pos/models/sales_order_model.dart';
 import 'package:s_link/features/auth/services/auth_http_client.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -15,6 +16,7 @@ part 'extensions/pos_api_job_extension.dart';
 part 'extensions/pos_api_line_extension.dart';
 part 'extensions/pos_api_config_extension.dart';
 part 'extensions/pos_api_paint_extension.dart';
+part 'extensions/pos_api_order_extension.dart';
 
 class PosApiService {
   static final PosApiService _instance = PosApiService._internal();

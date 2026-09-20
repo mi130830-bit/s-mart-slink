@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:s_link/features/pos/models/pos_customer.dart';
 import 'package:s_link/features/pos/models/pos_product.dart';
+import 'package:s_link/features/pos/models/sales_order_model.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
 
 class PosRepository {
@@ -225,4 +226,28 @@ class PosRepository {
         limit: limit,
         offset: offset,
       );
+
+  /// ดึงรายการบิลขายย้อนหลัง (Orders List)
+  Future<Map<String, dynamic>> getSalesOrders({
+    String? startDate,
+    String? endDate,
+    String? search,
+    String? paymentMethod,
+    String? status,
+    int limit = 30,
+    int offset = 0,
+  }) =>
+      _api.getSalesOrders(
+        startDate: startDate,
+        endDate: endDate,
+        search: search,
+        paymentMethod: paymentMethod,
+        status: status,
+        limit: limit,
+        offset: offset,
+      );
+
+  /// ดึงรายละเอียดบิลขาย (Order Detail with items)
+  Future<SalesOrderDetail?> getSalesOrderDetail(int orderId) =>
+      _api.getSalesOrderDetail(orderId);
 }

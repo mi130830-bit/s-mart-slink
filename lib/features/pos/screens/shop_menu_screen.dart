@@ -8,6 +8,7 @@ import 'package:s_link/features/pos/screens/stock_check_screen.dart';
 import 'package:s_link/features/pos/screens/stock_receive_screen.dart';
 import 'package:s_link/features/pos/screens/paint_mixer_screen.dart';
 import 'package:s_link/features/pos/screens/po_scan_screen.dart';
+import 'package:s_link/features/pos/screens/sales_order_history_screen.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
 import 'package:s_link/features/settings/screens/pos_config_screen.dart';
 
@@ -178,6 +179,14 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                 icon: Icons.palette,
                 color: Colors.indigo,
                 onTap: () => _navigateTo(context, const PaintMixerScreen()),
+              ),
+              const SizedBox(height: 20),
+              _buildMenuButton(
+                context,
+                title: 'ประวัติบิลขาย (Sales Bills)',
+                icon: Icons.receipt_long,
+                color: Colors.deepPurple,
+                onTap: () => _navigateTo(context, const SalesOrderHistoryScreen()),
               ),
               if (isAdmin) ...[
                 const SizedBox(height: 20),
