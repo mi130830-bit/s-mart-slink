@@ -28,6 +28,26 @@ class SoundService {
     }
   }
 
+  /// Play the currently configured chat notification sound
+  static Future<void> playChatNotificationSound() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final chatSound = prefs.getString('chat_notification_sound') ?? AppConstants.chatNotificationSound;
+      await playSound(chatSound);
+    } catch (e) {
+      debugPrint('Error playing chat notification sound: $e');
+    }
+  }
+
+  /// Play a subtle in-screen message received chime (when user is inside the chat room)
+  static Future<void> playChatInScreenSound() async {
+    try {
+      await playSound('soundc');
+    } catch (e) {
+      debugPrint('Error playing chat in-screen sound: $e');
+    }
+  }
+
   /// Stop any currently playing sound
   static Future<void> stop() async {
     await _player.stop();

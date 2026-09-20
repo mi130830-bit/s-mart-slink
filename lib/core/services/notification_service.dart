@@ -141,6 +141,66 @@ class NotificationService {
     );
   }
 
+  // 3. แสดงแจ้งเตือนข้อความแชท (Show Chat Notification)
+  static Future<void> showChatNotification({
+    String? title,
+    String? body,
+    String? payload,
+    int? id,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final soundName = prefs.getString('chat_notification_sound') ?? AppConstants.chatNotificationSound;
+    final String dynamicChannelId = '${AppConstants.chatNotificationChannelId}_$soundName';
+
+    if (!kIsWeb && Platform.isAndroid) {
+      final androidPlugin = _localNotifications.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final channel = AndroidNotificationChannel(
+        dynamicChannelId,
+        AppConstants.chatNotificationChannelName,
+        description: AppConstants.chatNotificationChannelDesc,
+        importance: Importance.max,
+        playSound: true,
+        enableVibration: true,
+        sound: RawResourceAndroidNotificationSound(soundName),
+      );
+      await androidPlugin?.createNotificationChannel(channel);
+    }
+
+    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      dynamicChannelId,
+      AppConstants.chatNotificationChannelName,
+      channelDescription: AppConstants.chatNotificationChannelDesc,
+      importance: Importance.max,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
+      channelAction: AndroidNotificationChannelAction.createIfNotExists,
+      sound: RawResourceAndroidNotificationSound(soundName),
+    );
+
+    final DarwinNotificationDetails iosDetails =
+        DarwinNotificationDetails(sound: '$soundName.mp3');
+
+    const LinuxNotificationDetails linuxDetails = LinuxNotificationDetails();
+
+    final NotificationDetails platformDetails = NotificationDetails(
+      android: androidDetails,
+      iOS: iosDetails,
+      linux: linuxDetails,
+    );
+
+    final notifId = id ?? (DateTime.now().millisecondsSinceEpoch % 100000);
+
+    await _localNotifications.show(
+      id: notifId,
+      title: title ?? 'ข้อความใหม่ในทีม',
+      body: body ?? '',
+      notificationDetails: platformDetails,
+      payload: payload,
+    );
+  }
+
   // ... (isWorkingHours remains same) ...
   // ✅ Helper: Check Working Hours (07:00 - 17:00, Mon-Sat)
   static bool isWorkingHours() {

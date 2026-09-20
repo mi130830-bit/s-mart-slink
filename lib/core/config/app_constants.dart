@@ -7,8 +7,12 @@ class AppConstants {
   // Notification Channels
   static const String notificationChannelId = 'opsmate_alert_channel_v3';
   static const String notificationChannelName = 'OpsMate Alerts';
-  static const String notificationChannelDesc = 'การแจ้งเตือนงานและสินค้าหมด';
+  static const String notificationChannelDesc = 'การแจ้งเตือนงานและคำสั่งซื้อ';
   static const String notificationSound = 'sounda';
+  static const String chatNotificationSound = 'soundb';
+  static const String chatNotificationChannelId = 'slink_chat_channel_v1';
+  static const String chatNotificationChannelName = 'S-Link Team Chat';
+  static const String chatNotificationChannelDesc = 'การแจ้งเตือนข้อความแชททีมงาน';
   static const List<String> availableSounds = [
     'sounda',
     'soundb',

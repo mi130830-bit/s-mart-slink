@@ -109,6 +109,73 @@ class _ConnectionSettingsSectionState
     });
   }
 
+  Future<void> _showChatSoundPicker() async {
+    final prefs = await SharedPreferences.getInstance();
+    final currentSound =
+        prefs.getString('chat_notification_sound') ?? AppConstants.chatNotificationSound;
+    if (!mounted) return;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) {
+        String tempSelected = currentSound;
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              title: const Text('เลือกเสียงแจ้งเตือนห้องแชท'),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 300,
+                child: ListView.builder(
+                  itemCount: AppConstants.availableSounds.length,
+                  itemBuilder: (context, index) {
+                    final sound = AppConstants.availableSounds[index];
+                    return RadioListTile<String>(
+                      title: Text(sound),
+                      value: sound,
+                      groupValue: tempSelected, // ignore: deprecated_member_use
+                      onChanged: (val) { // ignore: deprecated_member_use
+                        if (val != null) {
+                          setState(() => tempSelected = val);
+                          SoundService.playSound(val);
+                        }
+                      },
+                    );
+                  },
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    SoundService.stop();
+                    Navigator.pop(ctx);
+                  },
+                  child: const Text('ยกเลิก'),
+                ),
+                ElevatedButton(
+                  onPressed: () async {
+                    SoundService.stop();
+                    await prefs.setString('chat_notification_sound', tempSelected);
+                    if (context.mounted) {
+                      Navigator.pop(ctx);
+                      SnackbarUtils.showLeft(context,
+                          'บันทึกเสียงแชท "$tempSelected" แล้ว');
+                    }
+                  },
+                  child: const Text('บันทึก'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    ).then((_) {
+      try {
+        SoundService.stop();
+      } catch (_) {}
+    });
+  }
+
   Future<void> _editPromptPay() async {
     final controller = TextEditingController(text: _promptPayId);
     await showDialog(
@@ -248,6 +315,8 @@ class _ConnectionSettingsSectionState
               ),
               SettingsSharedUI.buildDivider(),
               _SoundTile(onTap: _showSoundPicker),
+              SettingsSharedUI.buildDivider(),
+              _ChatSoundTile(onTap: _showChatSoundPicker),
             ],
           ),
         ),
@@ -260,7 +329,6 @@ class _ConnectionSettingsSectionState
 class _SoundTile extends StatefulWidget {
   final Future<void> Function() onTap;
   const _SoundTile({required this.onTap});
-
 
   @override
   State<_SoundTile> createState() => _SoundTileState();
@@ -289,7 +357,49 @@ class _SoundTileState extends State<_SoundTile> {
     return SettingsSharedUI.buildModernTile(
       icon: Icons.notifications_active,
       color: Colors.orange,
-      title: 'เสียงแจ้งเตือน',
+      title: 'เสียงแจ้งเตือนงาน/ออเดอร์ (Job Alert)',
+      subtitle: _currentSound.isEmpty ? 'Loading...' : _currentSound,
+      onTap: () async {
+        await widget.onTap();
+        await _load(); // Refresh หลัง dialog ปิด
+      },
+    );
+  }
+}
+
+/// แยก _ChatSoundTile สำหรับเลือกเสียงข้อความแชท
+class _ChatSoundTile extends StatefulWidget {
+  final Future<void> Function() onTap;
+  const _ChatSoundTile({required this.onTap});
+
+  @override
+  State<_ChatSoundTile> createState() => _ChatSoundTileState();
+}
+
+class _ChatSoundTileState extends State<_ChatSoundTile> {
+  String _currentSound = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _currentSound =
+          prefs.getString('chat_notification_sound') ?? AppConstants.chatNotificationSound;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsSharedUI.buildModernTile(
+      icon: Icons.chat_bubble_outline,
+      color: Colors.indigo,
+      title: 'เสียงแจ้งเตือนห้องแชท (Chat Sound)',
       subtitle: _currentSound.isEmpty ? 'Loading...' : _currentSound,
       onTap: () async {
         await widget.onTap();

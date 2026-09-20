@@ -11,8 +11,11 @@ import 'package:s_link/features/hr/screens/gas_station_view.dart';
 
 // Import Service & Shop Menu
 import 'package:s_link/core/services/version_check_service.dart';
+import 'package:s_link/features/auth/models/user_role.dart';
+import 'package:s_link/features/chat/widgets/task_reminder_dialog.dart';
 import 'package:s_link/features/pos/screens/shop_menu_screen.dart';
 import 'package:s_link/features/settings/screens/settings_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -30,8 +33,48 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) {
         final user = Provider.of<AuthenticationProvider>(context, listen: false).currentUser;
         VersionCheckService.checkVersion(context, role: user?.role);
+        _checkScheduledTaskReminders(user?.role);
       }
     });
+  }
+
+  Future<void> _checkScheduledTaskReminders(UserRole? role) async {
+    if (role == null) return;
+    try {
+      final now = DateTime.now();
+      final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final prefs = await SharedPreferences.getInstance();
+
+      // 1. วันเสาร์ เวลาตั้งแต่ 15:00 น. ถึง 18:00 น. เตือนเช็คของหลังบ้าน (สำหรับ Driver และ Admin)
+      if (now.weekday == DateTime.saturday && now.hour >= 15 && now.hour < 18) {
+        if (role == UserRole.driver || role == UserRole.admin) {
+          final lastShownKey = 'last_sat_stock_reminder_$todayStr';
+          final alreadyShown = prefs.getBool(lastShownKey) ?? false;
+          if (!alreadyShown) {
+            await prefs.setBool(lastShownKey, true);
+            if (!mounted) return;
+            TaskReminderDialog.showSaturdayStockReminder(context: context);
+            return;
+          }
+        }
+      }
+
+      // 2. วันจันทร์-เสาร์ เวลาตั้งแต่ 16:00 น. ถึง 18:00 น. เตือนทำความสะอาดหน้าร้าน (สำหรับ Requester และ Admin)
+      if (now.weekday != DateTime.sunday && now.hour >= 16 && now.hour < 18) {
+        if (role == UserRole.requester || role == UserRole.admin) {
+          final lastShownKey = 'last_storefront_cleaning_$todayStr';
+          final alreadyShown = prefs.getBool(lastShownKey) ?? false;
+          if (!alreadyShown) {
+            await prefs.setBool(lastShownKey, true);
+            if (!mounted) return;
+            TaskReminderDialog.showStorefrontCleaningReminder(context: context);
+            return;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Error checking scheduled task reminders: $e');
+    }
   }
 
   @override

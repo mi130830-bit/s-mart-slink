@@ -8,6 +8,7 @@ import 'package:s_link/core/services/sound_service.dart';
 import 'package:s_link/features/auth/models/user_role.dart';
 import 'package:s_link/features/chat/models/chat_message.dart';
 import 'package:s_link/features/chat/services/chat_api_service.dart';
+import 'package:s_link/features/chat/widgets/task_reminder_dialog.dart';
 import 'package:s_link/main.dart';
 
 class ChatProvider with ChangeNotifier {
@@ -189,15 +190,33 @@ class ChatProvider with ChangeNotifier {
         if (!exists) {
           list.add(newMsg);
 
+          final myUid = _myUserId ?? '';
+          final isFromMe = (myUid.isNotEmpty && newMsg.senderId == myUid);
+
+          // 🔔 Check for task reminders in metadata
+          final meta = newMsg.metadata ?? {};
+          final alertType = meta['alert_type']?.toString() ?? '';
+          if (alertType.isNotEmpty) {
+            TaskReminderDialog.checkAndTriggerReminder(
+              alertType: alertType,
+              userRole: _myRole,
+              title: meta['alert_title']?.toString(),
+              message: newMsg.content,
+            );
+          }
+
           final isLookingAtThisChannel = _isChatOpen && _activeChannel == ch;
           if (!isLookingAtThisChannel) {
             _channelUnreadCounts[ch] = (_channelUnreadCounts[ch] ?? 0) + 1;
 
             // Trigger Heads-up popup notification with sound if sent by someone else
-            final myUid = _myUserId ?? '';
-            final isFromMe = (myUid.isNotEmpty && newMsg.senderId == myUid);
             if (!isFromMe) {
               _showChatHeadsUpNotification(newMsg, ch);
+            }
+          } else {
+            // Looking at this channel, play subtle in-screen audio
+            if (!isFromMe) {
+              SoundService.playChatInScreenSound();
             }
           }
         }
@@ -237,14 +256,13 @@ class ChatProvider with ChangeNotifier {
       preview = '📝 ขอลางาน: ${msg.content}';
     }
 
-    // 🔊 1. Force audio playback through phone speaker immediately
-    SoundService.playCurrentNotificationSound();
+    // 🔊 1. Force audio playback through phone speaker immediately using dedicated Chat Sound
+    SoundService.playChatNotificationSound();
 
-    // 🔔 2. System Status Bar / Heads-up notification
-    NotificationService.showLocalNotification(
+    // 🔔 2. System Status Bar / Heads-up notification using Chat Notification Channel & Sound
+    NotificationService.showChatNotification(
       title: '$chPrefix ${msg.senderName}',
       body: preview,
-      bypassWorkingHours: true, // Always sound for chat messages!
       id: msg.id > 0 ? msg.id : (DateTime.now().millisecondsSinceEpoch % 100000),
       payload: 'chat_$channel',
     );
