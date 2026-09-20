@@ -102,6 +102,62 @@ extension PosApiProductExtension on PosApiService {
     return response as Map<String, dynamic>? ?? {};
   }
 
+  /// อัปเดตราคาขายปลีกและขายส่งของสินค้า พร้อม Audit Log
+  /// PUT /api/v1/products/:id/price
+  Future<Map<String, dynamic>> updateProductPrice(
+    int productId, {
+    required double retailPrice,
+    double? wholesalePrice,
+    String? reason,
+    String? updatedBy,
+  }) async {
+    try {
+      final response = await _sendRequest(
+        method: 'PUT',
+        path: '/api/v1/products/$productId/price',
+        body: {
+          'retailPrice': retailPrice,
+          if (wholesalePrice != null) 'wholesalePrice': wholesalePrice,
+          if (reason != null && reason.isNotEmpty) 'reason': reason,
+          if (updatedBy != null && updatedBy.isNotEmpty) 'updatedBy': updatedBy,
+        },
+      );
+      if (response is Map) {
+        return Map<String, dynamic>.from(response);
+      }
+      return {'success': false, 'error': 'Invalid server response'};
+    } catch (e) {
+      debugPrint('❌ Update Product Price Error: $e');
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  /// ดึงประวัติการขายและสรุปยอดขายของสินค้าแต่ละรายการ
+  /// GET /api/v1/products/:id/sales-history?limit=50&offset=0
+  Future<Map<String, dynamic>> getProductSalesHistory(
+    int productId, {
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    try {
+      final response = await _sendRequest(
+        method: 'GET',
+        path: '/api/v1/products/$productId/sales-history',
+        query: {
+          'limit': limit.toString(),
+          'offset': offset.toString(),
+        },
+      );
+      if (response is Map) {
+        return Map<String, dynamic>.from(response);
+      }
+      return {'history': [], 'summary': {}};
+    } catch (e) {
+      debugPrint('❌ Fetch Product Sales History Error: $e');
+      return {'history': [], 'summary': {}, 'error': e.toString()};
+    }
+  }
+
   // 6. Customer Management (Hybrid)
   Future<List<PosCustomer>> searchCustomers(String term) async {
     try {

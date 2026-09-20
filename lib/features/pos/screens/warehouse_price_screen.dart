@@ -1,7 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:s_link/features/pos/repositories/pos_repository.dart';
+import 'package:provider/provider.dart';
+import 'package:s_link/features/auth/providers/auth_provider.dart';
 import 'package:s_link/features/pos/models/pos_product.dart';
+import 'package:s_link/features/pos/repositories/pos_repository.dart';
+import 'package:s_link/features/pos/screens/product_sales_history_screen.dart';
+import 'package:s_link/features/pos/widgets/edit_price_dialog.dart';
+import 'package:s_link/features/pos/widgets/quick_stock_adjust_dialog.dart';
 import 'package:s_link/features/pos/screens/scanner_screen.dart';
 
 // ─────────────────────────────────────────────
@@ -467,6 +472,7 @@ class _WarehousePriceScreenState extends State<WarehousePriceScreen> {
   }
 
   Widget _buildProductDetail(PosProduct p) {
+    final isAdmin = Provider.of<AuthenticationProvider>(context).isUserAdmin;
     return SingleChildScrollView(child: Column(children: [
       Container(
         color: Colors.white,
@@ -519,7 +525,140 @@ class _WarehousePriceScreenState extends State<WarehousePriceScreen> {
                 const SizedBox(height: 6),
                 Text('฿${p.retailPrice.toStringAsFixed(2)}',
                     style: TextStyle(fontSize: 52, fontWeight: FontWeight.w900, color: Colors.green.shade700, letterSpacing: -1)),
-                const SizedBox(height: 28),
+
+                // ── Admin Action Toolbar (สำหรับผู้บริหาร/Admin) ──
+                if (isAdmin) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.deepOrange.shade50.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.deepOrange.shade200),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.admin_panel_settings, size: 16, color: Colors.deepOrange.shade800),
+                            const SizedBox(width: 6),
+                            Text(
+                              'เครื่องมือผู้บริหาร (Admin Tools)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.deepOrange.shade900,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                onPressed: () async {
+                                  final newPrice = await EditPriceDialog.show(context, p);
+                                  if (newPrice != null && mounted) {
+                                    final updated = PosProduct(
+                                      id: p.id,
+                                      barcode: p.barcode,
+                                      name: p.name,
+                                      retailPrice: newPrice,
+                                      stockQuantity: p.stockQuantity,
+                                      imageUrl: p.imageUrl,
+                                      categoryId: p.categoryId,
+                                      categoryIdInt: p.categoryIdInt,
+                                      isWarehouseItem: p.isWarehouseItem,
+                                    );
+                                    setState(() {
+                                      _selectedProduct = updated;
+                                      final cIdx = _categoryProducts.indexWhere((x) => x.id == p.id);
+                                      if (cIdx != -1) _categoryProducts[cIdx] = updated;
+                                      final sIdx = _searchResults.indexWhere((x) => x.id == p.id);
+                                      if (sIdx != -1) _searchResults[sIdx] = updated;
+                                    });
+                                  }
+                                },
+                                icon: const Icon(Icons.edit, size: 16),
+                                label: const Text('แก้ไขราคา'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.deepOrange.shade700,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                onPressed: () async {
+                                  final newStock = await QuickStockAdjustDialog.show(context, p);
+                                  if (newStock != null && mounted) {
+                                    final updated = PosProduct(
+                                      id: p.id,
+                                      barcode: p.barcode,
+                                      name: p.name,
+                                      retailPrice: p.retailPrice,
+                                      stockQuantity: newStock,
+                                      imageUrl: p.imageUrl,
+                                      categoryId: p.categoryId,
+                                      categoryIdInt: p.categoryIdInt,
+                                      isWarehouseItem: p.isWarehouseItem,
+                                    );
+                                    setState(() {
+                                      _selectedProduct = updated;
+                                      final cIdx = _categoryProducts.indexWhere((x) => x.id == p.id);
+                                      if (cIdx != -1) _categoryProducts[cIdx] = updated;
+                                      final sIdx = _searchResults.indexWhere((x) => x.id == p.id);
+                                      if (sIdx != -1) _searchResults[sIdx] = updated;
+                                    });
+                                  }
+                                },
+                                icon: const Icon(Icons.inventory, size: 16),
+                                label: const Text('ปรับสต็อก'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.blue.shade700,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => ProductSalesHistoryScreen(product: p),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.receipt_long, size: 16),
+                            label: const Text('ดูประวัติการขายสินค้านี้'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.indigo.shade800,
+                              side: BorderSide(color: Colors.indigo.shade300),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 24),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(

@@ -183,4 +183,46 @@ class PosRepository {
 
   Future<List<Map<String, dynamic>>> getSuppliers({String searchTerm = ''}) =>
       _api.getSuppliers(search: searchTerm);
+
+  /// ปรับปรุงราคาสินค้า (ปลีก / ส่ง) พร้อม Audit Log
+  Future<Map<String, dynamic>> updateProductPrice(
+    int productId, {
+    required double retailPrice,
+    double? wholesalePrice,
+    String? reason,
+    String? updatedBy,
+  }) =>
+      _api.updateProductPrice(
+        productId,
+        retailPrice: retailPrice,
+        wholesalePrice: wholesalePrice,
+        reason: reason,
+        updatedBy: updatedBy,
+      );
+
+  /// ปรับสต็อกสินค้าด่วน (ซิงค์แม่-ลูกสองทาง พร้อมลง stockledger)
+  Future<Map<String, dynamic>> adjustStock({
+    required int productId,
+    required double newQuantity,
+    String note = 'Remote Adjustment',
+    String user = 'App User',
+  }) =>
+      _api.adjustStock(
+        productId: productId,
+        newQuantity: newQuantity,
+        note: note,
+        user: user,
+      );
+
+  /// ดึงประวัติการขายสินค้าแต่ละรายการ
+  Future<Map<String, dynamic>> getProductSalesHistory(
+    int productId, {
+    int limit = 50,
+    int offset = 0,
+  }) =>
+      _api.getProductSalesHistory(
+        productId,
+        limit: limit,
+        offset: offset,
+      );
 }

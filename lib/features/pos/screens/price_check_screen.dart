@@ -1,7 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:s_link/features/pos/repositories/pos_repository.dart';
+import 'package:provider/provider.dart';
+import 'package:s_link/features/auth/providers/auth_provider.dart';
 import 'package:s_link/features/pos/models/pos_product.dart';
+import 'package:s_link/features/pos/repositories/pos_repository.dart';
+import 'package:s_link/features/pos/screens/product_sales_history_screen.dart';
+import 'package:s_link/features/pos/widgets/edit_price_dialog.dart';
+import 'package:s_link/features/pos/widgets/quick_stock_adjust_dialog.dart';
 import 'scanner_screen.dart';
 
 class PriceCheckScreen extends StatefulWidget {
@@ -298,6 +303,7 @@ class _PriceCheckScreenState extends State<PriceCheckScreen> {
   }
 
   Widget _buildProductDetail(PosProduct product) {
+    final isAdmin = Provider.of<AuthenticationProvider>(context).isUserAdmin;
     return SingleChildScrollView(
       child: Center(
         child: Container(
@@ -386,7 +392,130 @@ class _PriceCheckScreenState extends State<PriceCheckScreen> {
                       letterSpacing: -1,
                     ),
                   ),
-                  const SizedBox(height: 28),
+
+                  // ── Admin Action Toolbar (สำหรับผู้บริหาร/Admin) ──
+                  if (isAdmin) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade50.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.orange.shade200),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.admin_panel_settings, size: 16, color: Colors.orange.shade800),
+                              const SizedBox(width: 6),
+                              Text(
+                                'เครื่องมือผู้บริหาร (Admin Tools)',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.orange.shade900,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  onPressed: () async {
+                                    final newPrice = await EditPriceDialog.show(context, product);
+                                    if (newPrice != null && mounted) {
+                                      setState(() {
+                                        _selectedProduct = PosProduct(
+                                          id: product.id,
+                                          barcode: product.barcode,
+                                          name: product.name,
+                                          retailPrice: newPrice,
+                                          stockQuantity: product.stockQuantity,
+                                          imageUrl: product.imageUrl,
+                                          categoryId: product.categoryId,
+                                          categoryIdInt: product.categoryIdInt,
+                                          isWarehouseItem: product.isWarehouseItem,
+                                        );
+                                      });
+                                    }
+                                  },
+                                  icon: const Icon(Icons.edit, size: 16),
+                                  label: const Text('แก้ไขราคา'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.orange.shade700,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(vertical: 10),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  onPressed: () async {
+                                    final newStock = await QuickStockAdjustDialog.show(context, product);
+                                    if (newStock != null && mounted) {
+                                      setState(() {
+                                        _selectedProduct = PosProduct(
+                                          id: product.id,
+                                          barcode: product.barcode,
+                                          name: product.name,
+                                          retailPrice: product.retailPrice,
+                                          stockQuantity: newStock,
+                                          imageUrl: product.imageUrl,
+                                          categoryId: product.categoryId,
+                                          categoryIdInt: product.categoryIdInt,
+                                          isWarehouseItem: product.isWarehouseItem,
+                                        );
+                                      });
+                                    }
+                                  },
+                                  icon: const Icon(Icons.inventory, size: 16),
+                                  label: const Text('ปรับสต็อก'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.blue.shade700,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(vertical: 10),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => ProductSalesHistoryScreen(product: product),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.receipt_long, size: 16),
+                              label: const Text('ดูประวัติการขายสินค้านี้'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.indigo.shade800,
+                                side: BorderSide(color: Colors.indigo.shade300),
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 24),
 
                   // Action Buttons
                   Row(
