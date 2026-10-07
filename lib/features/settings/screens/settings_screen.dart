@@ -6,6 +6,8 @@ import 'package:s_link/features/settings/screens/widgets/account_settings_sectio
 import 'package:s_link/features/settings/screens/widgets/connection_settings_section.dart';
 import 'package:s_link/features/settings/screens/widgets/data_reports_section.dart';
 import 'package:s_link/features/settings/screens/widgets/pos_config_section.dart';
+import 'package:s_link/features/admin/screens/payment_sync_settings_screen.dart';
+
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -75,7 +77,37 @@ class SettingsScreen extends StatelessWidget {
                     canManageTemplate: canManageTemplate,
                     isDriver: isDriver,
                   ),
+                  if (isAdmin) ...[
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                      child: ListTile(
+                        leading: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.green.shade50,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(Icons.qr_code_scanner_rounded,
+                              color: Colors.green.shade700),
+                        ),
+                        title: const Text('ดักจับยอดเงินเข้า (Payment Sync)',
+                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: const Text(
+                            'เชื่อมต่อแจ้งเตือนแอปมั่งมี/แม่มณีเข้าจอ POS'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) =>
+                                  const PaymentSyncSettingsScreen()),
+                        ),
+                      ),
+                    ),
+                  ],
                   const ConnectionSettingsSection(),
+
                   const SizedBox(height: 24),
                   DataReportsSection(isAdmin: isAdmin),
                 ],

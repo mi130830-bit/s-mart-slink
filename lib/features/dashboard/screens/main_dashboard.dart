@@ -22,6 +22,8 @@ import 'package:s_link/features/pos/screens/po_scan_screen.dart';
 import 'package:s_link/features/pos/screens/price_check_screen.dart';
 import 'package:s_link/features/chat/screens/team_chat_screen.dart';
 import 'package:s_link/features/chat/providers/chat_provider.dart';
+import 'package:s_link/features/admin/screens/payment_sync_settings_screen.dart';
+
 
 class MainDashboard extends StatelessWidget {
   const MainDashboard({super.key});
@@ -267,7 +269,19 @@ class MainDashboard extends StatelessWidget {
                             _navigateTo(context, const HrAdvanceMoneyScreen()),
                       ),
 
-                    // 11. ตั้งค่า (Settings)
+                    // 11. ดักจับยอดเงินเข้า (Payment Sync - Admin Only)
+                    if (isAdmin)
+                      _buildMenuCard(
+                        context,
+                        title: 'ดักจับยอดเงินเข้า',
+                        subtitle: 'มั่งมี/แม่มณี -> POS 🔔',
+                        icon: Icons.qr_code_scanner_rounded,
+                        color: Colors.green.shade700,
+                        onTap: () =>
+                            _navigateTo(context, const PaymentSyncSettingsScreen()),
+                      ),
+
+                    // 12. ตั้งค่า (Settings)
                     if (isAdmin)
                       _buildMenuCard(
                         context,
@@ -277,6 +291,7 @@ class MainDashboard extends StatelessWidget {
                         onTap: () =>
                             _navigateTo(context, const SettingsScreen()),
                       ),
+
                   ],
                 ),
               ],

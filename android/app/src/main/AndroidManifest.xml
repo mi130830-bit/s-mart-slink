@@ -41,6 +41,17 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="opsmate_alert_channel_v3" />
 
+        <!-- Notification Listener Service สำหรับดักจับแจ้งเตือนเงินเข้า (กรุงศรีมั่งมี, แม่มณี, K SHOP, ถุงเงิน, ttb) -->
+        <service
+            android:name=".PaymentNotificationListenerService"
+            android:label="S-Link Payment Sync"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
