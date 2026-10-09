@@ -1,0 +1,46 @@
+{
+  "fields": {
+    "latest_version": {
+      "stringValue": "5.1.6"
+    },
+    "latest_build_number": {
+      "integerValue": "145"
+    },
+    "min_required_build_number": {
+      "integerValue": "145"
+    },
+    "force_update_all": {
+      "booleanValue": false
+    },
+    "min_admin_version": {
+      "integerValue": "145"
+    },
+    "min_admin_build_number": {
+      "integerValue": "145"
+    },
+    "min_driver_version": {
+      "integerValue": "145"
+    },
+    "min_driver_build_number": {
+      "integerValue": "145"
+    },
+    "min_requester_version": {
+      "integerValue": "145"
+    },
+    "min_requester_build_number": {
+      "integerValue": "145"
+    },
+    "min_gas_station_version": {
+      "integerValue": "145"
+    },
+    "min_gas_station_build_number": {
+      "integerValue": "145"
+    },
+    "min_hr_version": {
+      "integerValue": "145"
+    },
+    "min_hr_build_number": {
+      "integerValue": "145"
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import 'app_version_policy.dart';
 // ไฟล์: lib/core/services/version_check_service.dart
 
 import 'dart:io';
@@ -42,41 +43,10 @@ class VersionCheckService {
         debugPrint('⚠️ Error fetching version config: $e');
       }
 
-      // 3. คำนวณเวอร์ชันขั้นต่ำเฉพาะของ Role นั้นๆ (อัปเดตทุก Role เป็น Build 140 / Version 5.1.1)
-      final fallbackMin = _parseInt(data['min_required_build_number']) ?? 140;
-      int minBuild = fallbackMin;
-      final bool forceUpdateAll = data['force_update_all'] == true;
-
-      if (role != null) {
-        switch (role) {
-          case UserRole.driver:
-            minBuild = _parseInt(data['min_driver_version']) ??
-                _parseInt(data['min_driver_build_number']) ??
-                140;
-            break;
-          case UserRole.requester:
-            minBuild = _parseInt(data['min_requester_version']) ??
-                _parseInt(data['min_requester_build_number']) ??
-                140;
-            break;
-          case UserRole.admin:
-            minBuild = _parseInt(data['min_admin_version']) ??
-                _parseInt(data['min_admin_build_number']) ??
-                140;
-            break;
-          case UserRole.gasStation:
-            minBuild = _parseInt(data['min_gas_station_version']) ?? 140;
-            break;
-          case UserRole.hr:
-            minBuild = _parseInt(data['min_hr_version']) ?? 140;
-            break;
-          default:
-            minBuild = fallbackMin;
-        }
-      }
+      final minBuild = AppVersionPolicy.minimumBuild(data, role);
 
       final String androidUrl = data['play_store_url']?.toString() ?? '';
-      final bool isBelowMin = currentBuild < minBuild || forceUpdateAll;
+      final bool isBelowMin = currentBuild < minBuild;
 
       debugPrint(
           '🔍 [VersionCheck] Role: ${role?.name}, Current Build: $currentBuild, Required Min: $minBuild, IsBelowMin: $isBelowMin');
@@ -89,12 +59,15 @@ class VersionCheckService {
             if (isBelowMin && info.immediateUpdateAllowed) {
               // บังคับอัปเดตทันที เฉพาะคนที่เวอร์ชันต่ำกว่าเกณฑ์ของ Role ตนเอง
               debugPrint('🚀 Triggering Immediate Update for ${role?.name}');
-              await InAppUpdate.performImmediateUpdate();
-              return;
-            } else if (info.flexibleUpdateAllowed) {
+              final result = await InAppUpdate.performImmediateUpdate();
+              if (result == AppUpdateResult.success) return;
+            } else if (!isBelowMin && info.flexibleUpdateAllowed) {
               // ถ้ายังไม่ถึงเกณฑ์บังคับ ให้ดาวน์โหลดเบื้องหลังแบบไม่ขัดจังหวะการทำงาน
               debugPrint('📦 Starting Flexible Update in background');
-              await InAppUpdate.startFlexibleUpdate();
+              final result = await InAppUpdate.startFlexibleUpdate();
+              if (result == AppUpdateResult.success) {
+                await InAppUpdate.completeFlexibleUpdate();
+              }
               return;
             }
           }
@@ -110,12 +83,6 @@ class VersionCheckService {
     } catch (e) {
       debugPrint('❌ Version check failed: $e');
     }
-  }
-
-  static int? _parseInt(dynamic value) {
-    if (value is int) return value;
-    if (value is String) return int.tryParse(value);
-    return null;
   }
 
   static void _showForceUpdateDialog(BuildContext context, String url) {
