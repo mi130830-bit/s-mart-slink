@@ -1,0 +1,52 @@
+{
+  "targetVersion": "5.1.7",
+  "targetBuild": 146,
+  "previousUpdateTime": "2026-09-20T04:56:23.751175Z",
+  "updateTime": "2026-10-09T09:49:46.957703Z",
+  "verifiedFields": {
+    "latest_version": {
+      "stringValue": "5.1.7"
+    },
+    "latest_build_number": {
+      "integerValue": "146"
+    },
+    "min_required_build_number": {
+      "integerValue": "146"
+    },
+    "force_update_all": {
+      "booleanValue": false
+    },
+    "min_admin_version": {
+      "integerValue": "146"
+    },
+    "min_admin_build_number": {
+      "integerValue": "146"
+    },
+    "min_driver_version": {
+      "integerValue": "146"
+    },
+    "min_driver_build_number": {
+      "integerValue": "146"
+    },
+    "min_requester_version": {
+      "integerValue": "146"
+    },
+    "min_requester_build_number": {
+      "integerValue": "146"
+    },
+    "min_gas_station_version": {
+      "integerValue": "146"
+    },
+    "min_gas_station_build_number": {
+      "integerValue": "146"
+    },
+    "min_hr_version": {
+      "integerValue": "146"
+    },
+    "min_hr_build_number": {
+      "integerValue": "146"
+    }
+  },
+  "unrelatedFieldsPreserved": true,
+  "availabilityEvidence": "User confirmed published and downloadable by employees; corrected target filename to S_Link_v5.1.7_146.aab."
+}
