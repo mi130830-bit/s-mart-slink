@@ -30,6 +30,17 @@
         "*.local"
       ],
       "source": "functions"
+    },
+    {
+      "codebase": "chat",
+      "source": "functions_chat",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.test.js",
+        "firebase-debug.log",
+        "*.local"
+      ]
     }
   ],
   "firestore": {

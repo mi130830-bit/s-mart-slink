@@ -1,3 +1,4 @@
+import 'dart:async';
 // ไฟล์: lib/services/notification_service.dart
 
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -13,8 +14,26 @@ class NotificationService {
   static final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
 
+  static Future<void>? _initialization;
+  static final chatPushes = StreamController<Map<String, dynamic>>.broadcast();
+  static void Function(String channel)? onOpenChat;
+  static String? pendingChatChannel;
+  static void openChat(String channel) {
+    if (!['general', 'logistics', 'storefront'].contains(channel)) return;
+    pendingChatChannel = channel;
+    onOpenChat?.call(channel);
+  }
+
+  static void handleNotificationTap(String? payload) {
+    if (payload != null && payload.startsWith('chat_')) {
+      openChat(payload.substring(5));
+    }
+  }
+
   // 1. ตั้งค่าเริ่มต้น (Initialize)
-  static Future<void> initialize() async {
+  static Future<void> initialize() => _initialization ??= _initialize();
+
+  static Future<void> _initialize() async {
     // ตั้งค่าสำหรับ Android
     const AndroidInitializationSettings androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -49,30 +68,34 @@ class NotificationService {
     await _localNotifications.initialize(
       settings: initSettings,
       onDidReceiveNotificationResponse: (details) {
-        log('User tapped on notification: ${details.payload}');
+        handleNotificationTap(details.payload);
       },
     );
 
     // ✅ Request Android 13+ Notification Permission
     if (!kIsWeb && Platform.isAndroid) {
-      final androidPlugin = _localNotifications.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final androidPlugin =
+          _localNotifications.resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
       await androidPlugin?.requestNotificationsPermission();
     }
 
-    // ✅ Fix: Skip Firebase on Windows/Linux to prevent MissingPluginException
-    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-        log('Got a message whilst in the foreground!');
-        log('Message data: ${message.data}');
-
-        if (message.notification != null) {
-          log('Message also contained a notification: ${message.notification}');
-          showLocalNotification(
-              title: message.notification?.title,
-              body: message.notification?.body);
-        }
-      });
+    if (!kIsWeb && Platform.isAndroid) {
+      final android = _localNotifications.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      await android?.createNotificationChannel(const AndroidNotificationChannel(
+        'slink_chat_channel_v1_soundb',
+        AppConstants.chatNotificationChannelName,
+        description: AppConstants.chatNotificationChannelDesc,
+        importance: Importance.max,
+        playSound: true,
+        enableVibration: true,
+        sound: RawResourceAndroidNotificationSound('soundb'),
+      ));
+    }
+    final launch = await _localNotifications.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp == true) {
+      handleNotificationTap(launch?.notificationResponse?.payload);
     }
   }
 
@@ -90,12 +113,14 @@ class NotificationService {
     final soundName =
         prefs.getString('notification_sound') ?? AppConstants.notificationSound;
 
-    final String dynamicChannelId = '${AppConstants.notificationChannelId}_$soundName';
+    final String dynamicChannelId =
+        '${AppConstants.notificationChannelId}_$soundName';
 
     // ✅ Explicitly create/update notification channel with Importance.max for Heads-up popup
     if (!kIsWeb && Platform.isAndroid) {
-      final androidPlugin = _localNotifications.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final androidPlugin =
+          _localNotifications.resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
       final channel = AndroidNotificationChannel(
         dynamicChannelId,
         AppConstants.notificationChannelName,
@@ -148,13 +173,17 @@ class NotificationService {
     String? payload,
     int? id,
   }) async {
+    await initialize();
     final prefs = await SharedPreferences.getInstance();
-    final soundName = prefs.getString('chat_notification_sound') ?? AppConstants.chatNotificationSound;
-    final String dynamicChannelId = '${AppConstants.chatNotificationChannelId}_$soundName';
+    final soundName = prefs.getString('chat_notification_sound') ??
+        AppConstants.chatNotificationSound;
+    final String dynamicChannelId =
+        '${AppConstants.chatNotificationChannelId}_$soundName';
 
     if (!kIsWeb && Platform.isAndroid) {
-      final androidPlugin = _localNotifications.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final androidPlugin =
+          _localNotifications.resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
       final channel = AndroidNotificationChannel(
         dynamicChannelId,
         AppConstants.chatNotificationChannelName,
@@ -167,7 +196,8 @@ class NotificationService {
       await androidPlugin?.createNotificationChannel(channel);
     }
 
-    final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+    final AndroidNotificationDetails androidDetails =
+        AndroidNotificationDetails(
       dynamicChannelId,
       AppConstants.chatNotificationChannelName,
       channelDescription: AppConstants.chatNotificationChannelDesc,
@@ -284,5 +314,4 @@ class NotificationService {
       log('Error removing FCM token: $e');
     }
   }
-
 }

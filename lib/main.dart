@@ -1,3 +1,5 @@
+import 'core/services/fcm_token_service.dart';
+import 'core/services/notification_service.dart';
 // ไฟล์: lib/main.dart (ฉบับแก้ไขและสมบูรณ์)
 
 import 'package:flutter/material.dart';
@@ -144,16 +146,49 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> {
-  late AppStateManager _appStateManager;
-  String? _lastUserId;
-  bool _isFirstRun = true;
-
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
     _appStateManager = AppStateManager();
+    WidgetsBinding.instance.addObserver(this);
+    NotificationService.onOpenChat = _openChatNotification;
   }
+
+  void _openChatNotification(String channel) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !context.read<AuthenticationProvider>().isAuthenticated) {
+        return;
+      }
+      final chat = context.read<ChatProvider>();
+      chat.setActiveChannel(channel);
+      NotificationService.pendingChatChannel = null;
+      if (!chat.isChatOpen) {
+        RootAppSetup.navigatorKey.currentState
+            ?.push(MaterialPageRoute(builder: (_) => const TeamChatScreen()));
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        context.read<AuthenticationProvider>().isAuthenticated) {
+      FcmTokenService.registerToken();
+      context.read<ChatProvider>().startSseListener();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    NotificationService.onOpenChat = null;
+    super.dispose();
+  }
+
+  late AppStateManager _appStateManager;
+  String? _lastUserId;
+  bool _isFirstRun = true;
 
   @override
   void didChangeDependencies() {
@@ -168,7 +203,11 @@ class _MyAppState extends State<MyApp> {
       _isFirstRun = false;
       _lastUserId = currentUserId;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _appStateManager.manageDataListeners(context);
+        if (mounted) {
+          _appStateManager.manageDataListeners(context);
+          final channel = NotificationService.pendingChatChannel;
+          if (channel != null) _openChatNotification(channel);
+        }
       });
     }
   }
@@ -191,7 +230,8 @@ class _MyAppState extends State<MyApp> {
         scaffoldBackgroundColor: Colors.grey.shade50,
         snackBarTheme: SnackBarThemeData(
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           elevation: 6,
         ),
       ),
@@ -202,7 +242,8 @@ class _MyAppState extends State<MyApp> {
         scaffoldBackgroundColor: const Color(0xFF121212),
         snackBarTheme: SnackBarThemeData(
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           elevation: 6,
         ),
       ),

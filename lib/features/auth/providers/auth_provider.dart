@@ -113,6 +113,7 @@ class AuthenticationProvider with ChangeNotifier {
       }
     }
 
+    if (_currentUser != null) FcmTokenService.registerToken();
     _isLoading = false;
     notifyListeners();
   }

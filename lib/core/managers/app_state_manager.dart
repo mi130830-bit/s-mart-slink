@@ -62,6 +62,9 @@ class AppStateManager {
 
       _isListenersSetup = true;
     } else {
+      if (!authProvider.isAuthenticated && !authProvider.isLoading) {
+        Provider.of<ChatProvider>(context, listen: false).resetSession();
+      }
       // User Logout หรือยังไม่ Login
       if (_isListenersSetup) {
         log('Stopping all listeners...');

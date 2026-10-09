@@ -1,7 +1,4 @@
-﻿// ไฟล์: lib/core/services/fcm_token_service.dart
-// วัตถุประสงค์: ดึง FCM Token จาก Firebase แล้วส่งขึ้น Backend (MySQL)
-// เรียกหลัง login สำเร็จ และลบเมื่อ logout
-
+import 'dart:async';
 import 'dart:developer';
 import 'dart:io';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -11,74 +8,75 @@ import 'package:s_link/features/pos/services/pos_api_service.dart';
 
 class FcmTokenService {
   static const _prefKey = 'last_registered_fcm_token';
+  static StreamSubscription<String>? _refresh;
+  static Future<void> _pending = Future.value();
+  static int _generation = 0;
+  static Future<void> _upload(String token, int generation) {
+    final job = _pending.catchError((_) {}).then((_) async {
+      if (generation != _generation) return;
+      final result = await PosApiService()
+          .putRaw('/employees/fcm-token', {'fcm_token': token});
+      if (result['success'] != true) {
+        throw StateError('Device registration rejected');
+      }
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefKey, token);
+    });
+    _pending = job;
+    return job;
+  }
 
-  /// เรียกหลัง login สำเร็จ — ดึง FCM token แล้วส่งขึ้น Backend
   static Future<void> registerToken() async {
-    // ทำงานเฉพาะบน Android/iOS
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
-
+    final generation = ++_generation;
+    await _refresh?.cancel();
+    _refresh = null;
     try {
       final messaging = FirebaseMessaging.instance;
-
-      // ขอสิทธิ์ (ถ้ายังไม่ได้ขอ — Android 13+ บังคับขอ)
       final settings = await messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
+          alert: true, badge: true, sound: true);
+      if (generation != _generation) return;
       if (settings.authorizationStatus != AuthorizationStatus.authorized &&
           settings.authorizationStatus != AuthorizationStatus.provisional) {
-        log('⚠️ [FcmTokenService] Notification permission not granted');
         return;
       }
-
-      final token = await messaging.getToken();
-      if (token == null || token.isEmpty) {
-        log('⚠️ [FcmTokenService] Could not get FCM token');
-        return;
-      }
-
-      // ตรวจว่า token เปลี่ยนจากครั้งก่อนหรือไม่ — ถ้าเหมือนกันข้ามไป (ประหยัด API call)
-      final prefs = await SharedPreferences.getInstance();
-      final lastToken = prefs.getString(_prefKey);
-      if (lastToken == token) {
-        log('ℹ️ [FcmTokenService] Token unchanged — skip upload');
-        return;
-      }
-
-      // ส่งขึ้น Backend (AuthHttpClient inject JWT อัตโนมัติ)
-      await PosApiService().putRaw('/employees/fcm-token', {'fcm_token': token});
-
-      // บันทึก token ล่าสุดที่ส่งไปแล้ว
-      await prefs.setString(_prefKey, token);
-
-      // ตั้ง listener สำหรับ token refresh อัตโนมัติ
-      messaging.onTokenRefresh.listen((newToken) async {
-        log('🔄 [FcmTokenService] Token refreshed — re-uploading');
+      // Always subscribe, even when the current token has not changed.
+      _refresh = messaging.onTokenRefresh.listen((token) async {
         try {
-          await PosApiService().putRaw('/employees/fcm-token', {'fcm_token': newToken});
-          await prefs.setString(_prefKey, newToken);
-        } catch (e) {
-          log('⚠️ [FcmTokenService] Token refresh upload failed: $e');
+          await _upload(token, generation);
+        } catch (_) {
+          log('Chat notification device refresh failed; retry on next app resume');
         }
       });
-
-      log('✅ [FcmTokenService] FCM token registered to backend');
-    } catch (e) {
-      log('❌ [FcmTokenService] Error: $e');
+      final token = await messaging.getToken();
+      // Re-register on startup/resume: local cache cannot prove server ownership.
+      if (token != null && token.isNotEmpty) await _upload(token, generation);
+    } catch (_) {
+      log('Notification registration failed; retry on next app resume');
     }
   }
 
-  /// เรียกตอน logout — clear token ออกจาก Backend
   static Future<void> clearToken() async {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
+    ++_generation;
+    await _refresh?.cancel();
+    _refresh = null;
+    await _pending.catchError((_) {});
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString(_prefKey);
     try {
-      await PosApiService().putRaw('/employees/fcm-token', {'fcm_token': ''});
-      final prefs = await SharedPreferences.getInstance();
+      if (token != null && token.isNotEmpty) {
+        await PosApiService().putRaw(
+            '/employees/fcm-token', {'fcm_token': token, 'remove': true});
+      }
+    } catch (_) {
+      log('Server token removal unavailable; invalidate this installation token');
+    } finally {
+      // If logout occurs offline, a stale server token must not remain usable.
+      try {
+        await FirebaseMessaging.instance.deleteToken();
+      } catch (_) {}
       await prefs.remove(_prefKey);
-      log('✅ [FcmTokenService] FCM token cleared from backend');
-    } catch (e) {
-      log('⚠️ [FcmTokenService] Error clearing token: $e');
     }
   }
 }

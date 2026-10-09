@@ -1,3 +1,4 @@
+import '../services/chat_alert_tracker.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -31,16 +32,25 @@ class ChatProvider with ChangeNotifier {
   bool _isConnected = false;
   bool _isChatOpen = false;
 
+  int _sessionGeneration = 0;
   String? _myUserId;
   UserRole? _myRole;
 
   StreamSubscription? _sseSub;
+  StreamSubscription? _pushSub;
+  final ChatAlertTracker _alertedMessages = ChatAlertTracker();
+  bool get _foreground =>
+      WidgetsBinding.instance.lifecycleState == null ||
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  bool _claimAlert(int id) => _alertedMessages.claim(id);
+
   Timer? _reconnectTimer;
 
   // ── Getters ──────────────────────────────────────────────────────────────
   String get activeChannel => _activeChannel;
   List<ChatMessage> get messages => _channelMessages[_activeChannel] ?? [];
-  List<ChatMessage> messagesFor(String channel) => _channelMessages[channel] ?? [];
+  List<ChatMessage> messagesFor(String channel) =>
+      _channelMessages[channel] ?? [];
   bool get isLoading => _channelLoading[_activeChannel] ?? false;
   bool isLoadingChannel(String channel) => _channelLoading[channel] ?? false;
   bool get isSending => _isSending;
@@ -55,14 +65,15 @@ class ChatProvider with ChangeNotifier {
   int unreadCountFor(String channel) => _channelUnreadCounts[channel] ?? 0;
 
   ChatProvider() {
+    _pushSub = NotificationService.chatPushes.stream.listen(_handlePush);
     _resolveUserFromPrefs();
-    loadMessages(channel: 'general');
-    startSseListener();
   }
 
   Future<void> _resolveUserFromPrefs() async {
+    final generation = _sessionGeneration;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (generation != _sessionGeneration) return;
       final token = prefs.getString('jwt_token');
       if (token != null && token.isNotEmpty) {
         final parts = token.split('.');
@@ -85,12 +96,26 @@ class ChatProvider with ChangeNotifier {
         }
       }
     } catch (_) {}
+    if (_myUserId != null && _myUserId!.isNotEmpty) {
+      loadMessages(channel: 'general');
+      startSseListener();
+    }
   }
 
   void updateCurrentUser({required String userId, UserRole? role}) {
     if (_myUserId == userId && _myRole == role) return;
+    ++_sessionGeneration;
+    if (_myUserId != userId) {
+      for (final messages in _channelMessages.values) {
+        messages.clear();
+      }
+      _channelUnreadCounts.updateAll((key, value) => 0);
+      _activeChannel = 'general';
+    }
+    _alertedMessages.clear();
     _myUserId = userId;
     _myRole = role;
+    startSseListener();
     notifyListeners();
   }
 
@@ -118,6 +143,7 @@ class ChatProvider with ChangeNotifier {
 
   // ── 1. Load Message History ──────────────────────────────────────────────
   Future<void> loadMessages({String? channel, bool refresh = false}) async {
+    final generation = _sessionGeneration;
     final target = channel ?? _activeChannel;
     if (_channelLoading[target] == true) return;
     _channelLoading[target] = true;
@@ -130,7 +156,7 @@ class ChatProvider with ChangeNotifier {
         debugPrint('⚠️ [ChatProvider/loadMessages] Timeout fetching $target');
         return [];
       });
-      _channelMessages[target] = fetched;
+      if (generation == _sessionGeneration) _channelMessages[target] = fetched;
     } catch (e) {
       debugPrint('⚠️ [ChatProvider/loadMessages] Error on $target: $e');
     } finally {
@@ -142,6 +168,7 @@ class ChatProvider with ChangeNotifier {
   // ── 2. Real-Time SSE Listener & Auto-Reconnect ───────────────────────────
   // ── 2. Real-Time SSE Listener & Auto-Reconnect ───────────────────────────
   void startSseListener() {
+    if (_myUserId == null || _myUserId!.isEmpty) return;
     _sseSub?.cancel();
     _reconnectTimer?.cancel();
 
@@ -166,6 +193,7 @@ class ChatProvider with ChangeNotifier {
   }
 
   void _scheduleReconnect() {
+    if (_myUserId == null) return;
     _reconnectTimer?.cancel();
     _reconnectTimer = Timer(const Duration(seconds: 5), () {
       debugPrint('🔄 [ChatProvider/SSE] Reconnecting...');
@@ -205,7 +233,8 @@ class ChatProvider with ChangeNotifier {
             );
           }
 
-          final isLookingAtThisChannel = _isChatOpen && _activeChannel == ch;
+          final isLookingAtThisChannel =
+              _foreground && _isChatOpen && _activeChannel == ch;
           if (!isLookingAtThisChannel) {
             _channelUnreadCounts[ch] = (_channelUnreadCounts[ch] ?? 0) + 1;
 
@@ -215,7 +244,7 @@ class ChatProvider with ChangeNotifier {
             }
           } else {
             // Looking at this channel, play subtle in-screen audio
-            if (!isFromMe) {
+            if (!isFromMe && _claimAlert(newMsg.id)) {
               SoundService.playChatInScreenSound();
             }
           }
@@ -245,6 +274,7 @@ class ChatProvider with ChangeNotifier {
   }
 
   void _showChatHeadsUpNotification(ChatMessage msg, String channel) {
+    if (!_foreground || !_claimAlert(msg.id)) return;
     String chPrefix = '📢 [แชทรวม]';
     if (channel == 'logistics') chPrefix = '🚚 [แชทหลังบ้าน]';
     if (channel == 'storefront') chPrefix = '🏪 [แชทหน้าบ้าน]';
@@ -257,13 +287,15 @@ class ChatProvider with ChangeNotifier {
     }
 
     // 🔊 1. Force audio playback through phone speaker immediately using dedicated Chat Sound
-    SoundService.playChatNotificationSound();
+    // The Android/iOS notification channel supplies sound once.
 
     // 🔔 2. System Status Bar / Heads-up notification using Chat Notification Channel & Sound
     NotificationService.showChatNotification(
       title: '$chPrefix ${msg.senderName}',
       body: preview,
-      id: msg.id > 0 ? msg.id : (DateTime.now().millisecondsSinceEpoch % 100000),
+      id: msg.id > 0
+          ? msg.id
+          : (DateTime.now().millisecondsSinceEpoch % 100000),
       payload: 'chat_$channel',
     );
 
@@ -275,9 +307,53 @@ class ChatProvider with ChangeNotifier {
     );
   }
 
+  void _handlePush(Map<String, dynamic> data) {
+    final channel = data['channel']?.toString() ?? 'general';
+    if (_myUserId == null ||
+        data['sender_id']?.toString() == _myUserId ||
+        !_isChannelPermitted(channel, _myRole)) {
+      return;
+    }
+    final id = int.tryParse(data['message_id']?.toString() ?? '') ?? 0;
+    if (_foreground && _isChatOpen && _activeChannel == channel) {
+      if (_claimAlert(id)) SoundService.playChatInScreenSound();
+      loadMessages(channel: channel);
+      return;
+    }
+    _showChatHeadsUpNotification(
+        ChatMessage(
+            id: id,
+            channelId: channel,
+            senderId: data['sender_id']?.toString() ?? '',
+            senderName: data['title']?.toString() ?? 'ทีมงาน',
+            senderRole: '',
+            messageType: 'text',
+            content: data['body']?.toString() ?? '',
+            createdAt: DateTime.now()),
+        channel);
+  }
+
+  void resetSession() {
+    ++_sessionGeneration;
+    _myUserId = null;
+    _myRole = null;
+    _isChatOpen = false;
+    _sseSub?.cancel();
+    _reconnectTimer?.cancel();
+    _api.closeSse();
+    _alertedMessages.clear();
+    for (final list in _channelMessages.values) {
+      list.clear();
+    }
+    _channelUnreadCounts.updateAll((key, value) => 0);
+    _isConnected = false;
+    notifyListeners();
+  }
+
   bool _isChannelPermitted(String channel, UserRole? role) {
     if (channel == 'general') return true;
-    if (role == null || role == UserRole.admin || role == UserRole.hr) {
+    if (role == null) return false;
+    if (role == UserRole.admin || role == UserRole.hr) {
       return true;
     }
     if (channel == 'logistics') {
@@ -383,7 +459,8 @@ class ChatProvider with ChangeNotifier {
   // ── 5. Submit Leave Request Card ─────────────────────────────────────────
   Future<bool> submitLeaveRequest({
     required String leaveType, // SICK, PERSONAL, VACATION
-    required String leaveFormat, // FULL_DAY, HALF_DAY_MORNING, HALF_DAY_AFTERNOON
+    required String
+        leaveFormat, // FULL_DAY, HALF_DAY_MORNING, HALF_DAY_AFTERNOON
     required DateTime startDate,
     required DateTime endDate,
     required double totalDays,
@@ -498,6 +575,7 @@ class ChatProvider with ChangeNotifier {
   @override
   void dispose() {
     _sseSub?.cancel();
+    _pushSub?.cancel();
     _reconnectTimer?.cancel();
     _api.closeSse();
     super.dispose();

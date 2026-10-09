@@ -1,0 +1,13 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const {createHandler, verifySignature, messageFor} = require('./relay');
+const now = 1791530000000, key = 'test-only-key';
+const body = {channel:'general',messageId:9,senderId:'2',title:'Team',body:'hello',tokens:['device-one','device-two']};
+function request(payload=body, timestamp=String(now)) { const rawBody=Buffer.from(JSON.stringify(payload)); const headers={'x-chat-timestamp':timestamp,'x-chat-signature':crypto.createHmac('sha256',key).update(timestamp+'.').update(rawBody).digest('hex')}; return {method:'POST',body:payload,rawBody,get:k=>headers[k]}; }
+function response(){return {statusCode:200,status(code){this.statusCode=code;return this},json(data){this.data=data;return this}};}
+test('tampered or expired requests cannot send notifications',async()=>{let calls=0;const h=createHandler({secret:()=>key,send:async()=>calls++,now:()=>now});const req=request();req.rawBody=Buffer.from('{}');let res=response();await h(req,res);assert.equal(res.statusCode,401);res=response();await h(request(body,String(now-300001)),res);assert.equal(res.statusCode,401);assert.equal(calls,0)});
+test('dry run forwards validation only; invalid tokens reported by index',async()=>{const calls=[];const h=createHandler({secret:()=>key,now:()=>now,send:async(m,dry)=>{calls.push({m,dry});if(m.token==='device-two')throw {code:'messaging/registration-token-not-registered'}}});const res=response();await h(request({...body,dryRun:true}),res);assert.equal(res.data.accepted,1);assert.deepEqual(res.data.invalidIndexes,[1]);assert.ok(calls.every(c=>c.dry));assert.equal(calls[0].m.android.notification.channelId,'slink_chat_channel_v1_soundb');assert.equal(calls[0].m.data.message_id,'9')});
+test('transient failures never invalidate working device registrations',async()=>{const h=createHandler({secret:()=>key,now:()=>now,send:async()=>{throw {code:'messaging/server-unavailable'}}});const res=response();await h(request(),res);assert.deepEqual(res.data.invalidIndexes,[]);assert.equal(res.data.failed.length,2)});
+test('unknown channels and excessive recipients rejected before send',async()=>{for(const payload of [{...body,channel:'private'},{...body,tokens:Array(101).fill('x')}]){const res=response();await createHandler({secret:()=>key,now:()=>now,send:async()=>assert.fail('must not send')})(request(payload),res);assert.equal(res.statusCode,400)}});
+test('stable Android tag and message ID permit client deduplication',()=>{const m=messageFor(body,'token');assert.equal(m.android.notification.tag,'chat_9');assert.equal(m.data.sender_id,'2');assert.equal(m.notification.body,'hello')});

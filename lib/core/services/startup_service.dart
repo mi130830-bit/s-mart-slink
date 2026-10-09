@@ -25,6 +25,8 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   log('Handling a background message: ${message.messageId}');
 
+  if (message.data['type'] == 'chat_message') return;
+
   // ✅ Handle Background/Terminated Notification (Data Message)
   // หากเป็น Data Message (message.notification == null) ระบบจะไม่แจ้งเตือนอัตโนมัติ เราต้องสร้าง Notification เอง
   // ✅ Check Quiet Hours for Background Messages
@@ -110,7 +112,8 @@ class StartupService {
 
     // 1. Desktop SQLite Init (ถ้าเป็น Windows/Linux/Mac)
     try {
-      if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+      if (!kIsWeb &&
+          (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
         sqfliteFfiInit();
         databaseFactory = databaseFactoryFfi;
       }
@@ -160,7 +163,7 @@ class StartupService {
 
       if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
         // 6. Notifications
-        await _initNotifications();
+        await NotificationService.initialize();
         await setupNotificationChannel();
 
         // ขอสิทธิ์แจ้งเตือน (Android 13+)
@@ -172,8 +175,10 @@ class StartupService {
 
         // Handle Foreground Messages
         FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-          log('Got a message whilst in the foreground!');
-          log('Message data: ${message.data}');
+          if (message.data['type'] == 'chat_message') {
+            NotificationService.chatPushes.add(message.data);
+            return;
+          }
 
           if (message.notification != null) {
             _showNotification(message);
@@ -183,6 +188,17 @@ class StartupService {
           SyncService().syncJobsDown();
         });
 
+        FirebaseMessaging.onMessageOpenedApp.listen((message) {
+          if (message.data['type'] == 'chat_message') {
+            NotificationService.openChat(message.data['channel'] ?? 'general');
+          }
+        });
+        final initialMessage =
+            await FirebaseMessaging.instance.getInitialMessage();
+        if (initialMessage?.data['type'] == 'chat_message') {
+          NotificationService.openChat(
+              initialMessage!.data['channel'] ?? 'general');
+        }
         FirebaseMessaging.onBackgroundMessage(
             _firebaseMessagingBackgroundHandler);
       } else {
@@ -193,31 +209,6 @@ class StartupService {
     } catch (e) {
       log('🔥 Critical Init Error: $e');
     }
-  }
-
-  static Future<void> _initNotifications() async {
-    const AndroidInitializationSettings initializationSettingsAndroid =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
-
-    const DarwinInitializationSettings initializationSettingsDarwin =
-        DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestBadgePermission: true,
-      requestSoundPermission: true,
-    );
-
-    const InitializationSettings initializationSettings =
-        InitializationSettings(
-      android: initializationSettingsAndroid,
-      iOS: initializationSettingsDarwin,
-    );
-
-    await flutterLocalNotificationsPlugin.initialize(
-      settings: initializationSettings,
-      onDidReceiveNotificationResponse: (NotificationResponse response) {
-        log('Notification clicked: ${response.payload}');
-      },
-    );
   }
 
   static Future<String> _getPreferredSound() async {
@@ -241,14 +232,16 @@ class StartupService {
       // If sound changed, we MUST delete the old channel to apply new sound
       // because Android Notification Channels are immutable after creation.
       if (lastAppliedSound != null && lastAppliedSound != soundName) {
-        final oldDynamicChannelId = '${AppConstants.notificationChannelId}_$lastAppliedSound';
+        final oldDynamicChannelId =
+            '${AppConstants.notificationChannelId}_$lastAppliedSound';
         await androidPlugin.deleteNotificationChannel(
             channelId: oldDynamicChannelId);
         log('Deleted old channel ($oldDynamicChannelId) to update sound to $soundName');
       }
 
       // Create (or recreate) the channel with the current preferred sound
-      final String dynamicChannelId = '${AppConstants.notificationChannelId}_$soundName';
+      final String dynamicChannelId =
+          '${AppConstants.notificationChannelId}_$soundName';
       final AndroidNotificationChannel channel = AndroidNotificationChannel(
         dynamicChannelId, // ✅ Use Dynamic ID to bypass Android Cache
         AppConstants.notificationChannelName,
@@ -268,7 +261,8 @@ class StartupService {
   static Future<void> _showNotification(RemoteMessage message) async {
     final soundName = await _getPreferredSound();
 
-    final String dynamicChannelId = '${AppConstants.notificationChannelId}_$soundName';
+    final String dynamicChannelId =
+        '${AppConstants.notificationChannelId}_$soundName';
 
     final AndroidNotificationDetails androidPlatformChannelSpecifics =
         AndroidNotificationDetails(
