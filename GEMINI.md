@@ -81,18 +81,28 @@
 ```
 lib/
 ├── core/
-│   ├── database/ (local_db_service.dart - SQLite)
-│   ├── services/ (sync_service.dart, isar_service.dart, connectivity_service.dart)
-│   └── theme/
-├── features/
-│   ├── admin/       (อนุมัติผู้ใช้, วันหยุด, สถิติกองรถ)
-│   ├── alerts/      (แจ้งเตือนสินค้าขาดสต็อก)
-│   ├── auth/        (Login, User profile, Permissions)
-│   ├── dashboard/   (Universal main_dashboard.dart)
-│   ├── hr/          (ลงเวลาเข้างาน, HR override, เบิกเงิน, ลาหยุด)
-│   ├── jobs/        (Job dashboard, Approval, Navigation, Proof of delivery)
-│   ├── pos/         (ขายหน้าร้าน, ตรวจนับสต็อก, เช็คราคา, PO draft)
-│   └── settings/    (Driver QR, Connection config, Printer)
+│   ├── config/               # App configuration & environment constants
+│   ├── database/             # Local SQLite database (local_db_service.dart)
+│   ├── managers/             # Queue & connectivity synchronization managers
+│   ├── providers/            # Global core state providers (auth, connection)
+│   ├── services/             # Connectivity, Isar local cache, SyncService
+│   └── widgets/              # Core shared UI components & snackbars
+├── features/                 # Modular feature domains
+│   ├── admin/                # User approval, fleet stats, store holiday setup
+│   ├── alerts/               # Low stock alerts & critical notifications
+│   ├── auth/                 # Staff login, profile management, JWT tokens
+│   ├── chat/                 # Internal staff chat & delivery team messaging
+│   ├── common/               # Shared feature screens (empty states, errors)
+│   ├── dashboard/            # Role-based universal dashboard (Admin/Driver/HR)
+│   ├── home/                 # Main landing view & quick action cards
+│   ├── hr/                   # Geofenced check-in/out, leave requests, cash advance
+│   ├── jobs/                 # Delivery ticket management, offline SQLite queue, POD photo, COD QR PromptPay
+│   ├── master_data/          # Master sync for offline products & customers
+│   ├── pos/                  # Price check, mobile cart checkout, stock audit, paint tinting
+│   ├── settings/             # Connection config (Cloudflare tunnel), driver PromptPay QR, printer
+│   └── shop_log/             # Staff work log & operational task tracking
+├── services/                 # Central API clients (pos_api_service.dart)
+└── utils/                    # Number formatters, date utilities, GPS geofence calculations
 ```
 
 ---
