@@ -298,6 +298,45 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
             canApprove: canApprove,
           ),
 
+          // 🪵 แบนเนอร์เตือนพาเลทที่ไปกับรถ
+          if (currentJob.hasPallets) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF3C7),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFD97706), width: 1.5),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.layers_rounded, color: Color(0xFFD97706), size: 28),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '🪵 มีพาเลทไปกับเที่ยวนี้: ${currentJob.palletOutQty} อัน',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFB45309),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          '⚠️ คนขับโปรดยกพาเลทกลับร้าน หรือเก็บค่ามัดจำตามที่ระบุ',
+                          style: TextStyle(fontSize: 12, color: Color(0xFF92400E)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
           // Show Map Button for both active and completed jobs
           _buildMapButton(
               currentJob.customer.address, currentJob.destinationLocation),

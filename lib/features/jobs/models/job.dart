@@ -33,6 +33,10 @@ class Job {
   final String jobType; // ✅ Added jobType
   final List<JobItem> items; // ✅ Added items list
   final String? paymentMethod; // ✅ 'cash' or 'credit'
+  final int palletOutQty; // ✅ จำนวนพาเลทที่ส่งไปกับงานนี้
+  final String? palletType; // ✅ ประเภทพาเลท
+
+  bool get hasPallets => palletOutQty > 0;
 
   // Getter สำหรับรองรับโค้ดเก่าที่ใช้รูปเดียว
   String? get billImageUrl =>
@@ -114,6 +118,8 @@ class Job {
     this.jobType = 'delivery', // ✅ Default to delivery
     this.items = const [], // ✅ Default empty
     this.paymentMethod, // ✅ Added paymentMethod
+    this.palletOutQty = 0,
+    this.palletType,
   });
 
   factory Job.fromFirestore(DocumentSnapshot doc) {
@@ -245,6 +251,14 @@ class Job {
       isDepartureApproved: data['is_departure_approved'] ?? false,
       jobType: data['job_type'] ?? 'delivery',
       paymentMethod: data['payment_method'],
+      palletOutQty: int.tryParse((data['pallet_tracking'] is Map
+              ? (data['pallet_tracking'] as Map)['pallet_out_qty']
+              : data['pallet_out_qty'])
+          ?.toString() ?? '0') ?? 0,
+      palletType: (data['pallet_tracking'] is Map
+              ? (data['pallet_tracking'] as Map)['pallet_type']
+              : data['pallet_type'])
+          ?.toString(),
     );
   }
 
