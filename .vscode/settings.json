@@ -1,3 +1,6 @@
 {
-    "cmake.sourceDirectory": "C:/s_link/linux"
+    "cmake.sourceDirectory": "C:/s_link/linux",
+    "dart.analysisExcludedFolders": [
+        "scratch/chat_tools/cli/node_modules"
+    ]
 }
