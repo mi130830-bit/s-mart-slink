@@ -173,4 +173,51 @@ extension PosApiProductExtension on PosApiService {
       return [];
     }
   }
+
+  // ✅ อัปเดตพิกัดลูกค้าใน SQL (MySQL customer.gpsLocation)
+  Future<bool> updateCustomerLocation(
+    dynamic customerId, {
+    required double lat,
+    required double lng,
+    double? distanceKm,
+  }) async {
+    try {
+      final id = customerId.toString();
+      if (id.isEmpty || id == '0') return false;
+
+      final body = {
+        'gpsLocation': '$lat,$lng',
+        'lat': lat,
+        'lng': lng,
+        if (distanceKm != null) 'distanceKm': distanceKm,
+      };
+
+      final response = await _sendRequest(
+        method: 'POST',
+        path: '/api/v1/customers/$id/location',
+        body: body,
+      );
+
+      return response != null;
+    } catch (e) {
+      debugPrint('❌ API Update Customer Location Error: $e');
+      return false;
+    }
+  }
+
+  // ✅ ดึงรายชื่อพนักงานทั้งหมดจาก POS SQL (Central Directory)
+  Future<List<Map<String, dynamic>>> getEmployeesDirectory() async {
+    try {
+      final response = await getRaw('/employees/directory');
+      if (response != null &&
+          response is Map &&
+          response['employees'] is List) {
+        return List<Map<String, dynamic>>.from(response['employees']);
+      }
+      return [];
+    } catch (e) {
+      debugPrint('❌ API Get Employees Directory Error: $e');
+      return [];
+    }
+  }
 }

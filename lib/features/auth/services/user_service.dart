@@ -90,8 +90,22 @@ class UserService {
     }
   }
 
-  // ✅ ดึงรายชื่อพนักงานทั้งหมด
+  // ✅ ดึงรายชื่อพนักงานทั้งหมด — รวมศูนย์ไว้ที่ POS SQL (ตาราง employee_profile)
   Future<List<UserModel>> getAllUsers() async {
+    // 1. ดึงจาก POS SQL Central Directory
+    try {
+      final list = await PosApiService().getEmployeesDirectory();
+      if (list.isNotEmpty) {
+        final users = list.map((item) => UserModel.fromSqlMap(item)).toList();
+        users.sort((a, b) => a.name.compareTo(b.name));
+        log('User Service: Loaded ${users.length} employees from POS SQL directory');
+        return users;
+      }
+    } catch (e) {
+      log('⚠️ POS SQL directory fetch failed, fallback to Firestore: $e');
+    }
+
+    // 2. Fallback ไปยัง Firestore เมื่อเครื่องออฟไลน์หรือไม่สามารถติดต่อเซิร์ฟเวอร์ได้
     try {
       final snapshot = await _firestore.collection('users').get();
       final users =
@@ -100,7 +114,7 @@ class UserService {
       users.sort((a, b) => a.name.compareTo(b.name));
       return users;
     } catch (e, stack) {
-      log('Error getting all users: $e\n$stack');
+      log('Error getting all users from Firestore: $e\n$stack');
       return [];
     }
   }

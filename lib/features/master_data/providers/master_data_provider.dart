@@ -8,6 +8,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:s_link/core/services/master_data_service.dart';
 import 'package:s_link/features/master_data/models/deliverer.dart';
 import 'package:s_link/features/master_data/models/car.dart';
+import 'package:s_link/features/pos/services/pos_api_service.dart';
 
 class MasterDataProvider with ChangeNotifier {
   final MasterDataService _masterDataService;
@@ -61,13 +62,55 @@ class MasterDataProvider with ChangeNotifier {
   Future<void> deleteCar(String id) async =>
       await _masterDataService.deleteCar(id);
 
-  // 1. ฟังก์ชันค้นหาลูกค้าจากเบอร์โทร
+  // 1. ฟังก์ชันค้นหาลูกค้าจากเบอร์โทร — ดึงจาก SQL เป็นหลัก
   Future<Map<String, dynamic>?> findCustomerByPhone(String phone) async {
+    final cleanPhone = phone.trim();
+    if (cleanPhone.isEmpty) return null;
+
+    // 1. ดึงจาก MySQL POS API เป็น Single Source of Truth
+    try {
+      final customers = await PosApiService().searchCustomers(cleanPhone);
+      if (customers.isNotEmpty) {
+        // ค้นหาคนที่เบอร์โทรตรงกัน หรือตัวแรกของผลลัพธ์
+        final matched = customers.firstWhere(
+          (c) =>
+              (c.phone ?? '').replaceAll(RegExp(r'\D'), '') ==
+              cleanPhone.replaceAll(RegExp(r'\D'), ''),
+          orElse: () => customers.first,
+        );
+
+        GeoPoint? geoPoint;
+        if (matched.gpsLocation != null && matched.gpsLocation!.contains(',')) {
+          final parts = matched.gpsLocation!.split(',');
+          final lat = double.tryParse(parts[0].trim());
+          final lng = double.tryParse(parts[1].trim());
+          if (lat != null && lng != null) {
+            geoPoint = GeoPoint(lat, lng);
+          }
+        }
+
+        return {
+          'id': matched.id.toString(),
+          'name': matched.fullName,
+          'phone_number': matched.phone ?? cleanPhone,
+          'address': matched.address ?? '',
+          'location': geoPoint,
+          'gpsLocation': matched.gpsLocation,
+          'distanceKm': matched.distanceKm,
+          'currentDebt': matched.currentDebt,
+          'source': 'sql',
+        };
+      }
+    } catch (apiErr) {
+      log('⚠️ POS SQL customer search failed, fallback to Firestore: $apiErr');
+    }
+
+    // 2. Fallback ไป Firestore เมื่อ SQL ออฟไลน์หรือไม่พบ
     try {
       final query = await _firestore
           .collection('customers')
           .where('phone_number',
-              isEqualTo: phone) // ✅ แก้ key เป็น phone_number
+              isEqualTo: cleanPhone)
           .limit(1)
           .get();
 
@@ -75,10 +118,11 @@ class MasterDataProvider with ChangeNotifier {
         final doc = query.docs.first;
         final data = doc.data();
         data['id'] = doc.id;
+        data['source'] = 'firestore';
         return data;
       }
     } catch (e) {
-      log('Error finding customer: $e');
+      log('Error finding customer in Firestore: $e');
     }
     return null;
   }
@@ -142,15 +186,34 @@ class MasterDataProvider with ChangeNotifier {
     }
   }
 
-  // ✅ 3. ฟังก์ชันอัปเดตพิกัดลูกค้า (ใช้สำหรับ Complete Job) - รับแค่ 2 ตัว
+  // ✅ 3. ฟังก์ชันอัปเดตพิกัดลูกค้า (ใช้สำหรับ Complete Job) - บันทึกลง SQL เป็นหลัก
   Future<void> updateCustomerLocation(
       String customerId, GeoPoint location) async {
     try {
-      // ⚠️ ต้องเช็คว่า customerId ไม่ใช่ null/empty ในโค้ดเรียกใช้แล้ว
-      await _firestore.collection('customers').doc(customerId).set(
-          {'location': location, 'last_updated': FieldValue.serverTimestamp()},
-          SetOptions(merge: true));
-      log('Updated customer location for ID: $customerId');
+      // 1. บันทึกลง MySQL Database ผ่าน POS API เป็น Single Source of Truth
+      try {
+        final success = await PosApiService().updateCustomerLocation(
+          customerId,
+          lat: location.latitude,
+          lng: location.longitude,
+        );
+        if (success) {
+          log('✅ Updated customer location in POS SQL for ID: $customerId');
+        }
+      } catch (sqlErr) {
+        log('⚠️ Warning: POS SQL location update error: $sqlErr');
+      }
+
+      // 2. สำรองลง Firestore เพื่อการแจ้งเตือนและการทำงานแบบออฟไลน์/ย้อนหลัง
+      try {
+        await _firestore.collection('customers').doc(customerId).set({
+          'location': location,
+          'last_updated': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+        log('Updated customer location in Firestore for ID: $customerId');
+      } catch (fsErr) {
+        log('⚠️ Firestore location backup error: $fsErr');
+      }
     } catch (e) {
       log('Error updating customer location: $e');
       rethrow;

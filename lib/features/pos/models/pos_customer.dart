@@ -8,6 +8,8 @@ class PosCustomer {
   final String? nickname;
   final String? code;
   final String? lineUserId; // ✅ Correct column for Line OA
+  final String? gpsLocation;
+  final double distanceKm;
 
   PosCustomer({
     required this.id,
@@ -19,6 +21,8 @@ class PosCustomer {
     this.nickname,
     this.code,
     this.lineUserId,
+    this.gpsLocation,
+    this.distanceKm = 0.0,
   });
 
   // ✅ Compatibility Getters
@@ -69,6 +73,15 @@ class PosCustomer {
       code: map['code']?.toString(),
       lineUserId: map['line_user_id']?.toString() ??
           map['lineUserId']?.toString(), // Added lineUserId fallback
+      gpsLocation: map['gpsLocation']?.toString() ??
+          map['gps_location']?.toString() ??
+          map['gpslocation']?.toString(),
+      distanceKm: double.tryParse((map['distanceKm'] ??
+                  map['distance_km'] ??
+                  map['distancekm'] ??
+                  0)
+              .toString()) ??
+          0.0,
     );
   }
 }

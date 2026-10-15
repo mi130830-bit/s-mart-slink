@@ -66,6 +66,55 @@ class UserModel {
     );
   }
 
+  factory UserModel.fromSqlMap(Map<String, dynamic> data) {
+    final roleString = data['role']?.toString().toLowerCase() ??
+        data['role_type']?.toString().toLowerCase() ??
+        'unknown';
+
+    UserRole parsedRole;
+    switch (roleString) {
+      case 'admin':
+      case 'manager':
+      case 'owner':
+        parsedRole = UserRole.admin;
+        break;
+      case 'requester':
+      case 'cashier':
+      case 'office':
+        parsedRole = UserRole.requester;
+        break;
+      case 'driver':
+        parsedRole = UserRole.driver;
+        break;
+      case 'hr':
+        parsedRole = UserRole.hr;
+        break;
+      case 'gas_station':
+      case 'gasstation':
+        parsedRole = UserRole.gasStation;
+        break;
+      case 'pending':
+        parsedRole = UserRole.pending;
+        break;
+      default:
+        parsedRole = UserRole.unknown;
+    }
+
+    final uid = data['id']?.toString() ??
+        (data['user_id'] != null
+            ? '${data['user_id']}'
+            : 'employee:${data['employee_id']}');
+
+    return UserModel(
+      uid: uid,
+      employeeId: data['employee_id']?.toString(),
+      email: data['email']?.toString() ?? '',
+      name: data['name']?.toString() ?? '',
+      role: parsedRole,
+      fcmToken: data['fcm_token']?.toString(),
+    );
+  }
+
   Map<String, dynamic> toFirestore() {
     String roleStr = role.name;
     if (role == UserRole.gasStation) {
