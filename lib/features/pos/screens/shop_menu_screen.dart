@@ -5,9 +5,7 @@ import 'package:s_link/features/auth/providers/auth_provider.dart';
 import 'package:s_link/features/pos/screens/cart_screen.dart';
 import 'package:s_link/features/pos/screens/price_check_screen.dart';
 import 'package:s_link/features/pos/screens/stock_check_screen.dart';
-import 'package:s_link/features/pos/screens/stock_receive_screen.dart';
 import 'package:s_link/features/pos/screens/paint_mixer_screen.dart';
-import 'package:s_link/features/pos/screens/po_scan_screen.dart';
 import 'package:s_link/features/pos/screens/sales_order_history_screen.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
 import 'package:s_link/features/settings/screens/pos_config_screen.dart';
@@ -192,32 +190,13 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                 const SizedBox(height: 20),
                 _buildMenuButton(
                   context,
-                  title: 'สแกนบิลรับเข้า (PO AI)',
-                  icon: Icons.document_scanner,
-                  color: Colors.teal.shade700,
-                  onTap: () =>
-                      _navigateTo(context, const PoScanScreen()),
-                ),
-                const SizedBox(height: 20),
-                _buildMenuButton(
-                  context,
                   title: 'เช็คสต๊อก (Stock Check)',
                   icon: Icons.inventory,
                   color: const Color(0xFF1E88E5),
                   onTap: () =>
                       _navigateTo(context, const StockCheckScreen()),
                 ),
-                const SizedBox(height: 20),
-                _buildMenuButton(
-                  context,
-                  title: 'รับของเข้า (Stock In)',
-                  icon: Icons.download,
-                  color: Colors.green,
-                  onTap: () =>
-                      _navigateTo(context, const StockReceiveScreen()),
-                ),
               ],
-              const SizedBox(height: 20),
               const SizedBox(height: 20),
               TextButton.icon(
                 onPressed: () =>
