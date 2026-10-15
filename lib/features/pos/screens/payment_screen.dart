@@ -62,9 +62,23 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    final promptPayId = prefs.getString('promptpay_id');
-    // ✅ Default to true — ถ้าไม่เคยตั้งค่า ให้ปริ้นท์เป็น Default
+    String? promptPayId = prefs.getString('promptpay_id');
     final autoPrint = prefs.getBool('auto_print_receipt') ?? true;
+
+    // 1️⃣ ดึงจาก POS Server API เป็น Single Source of Truth
+    try {
+      final config = await PosApiService().getPaymentConfig();
+      if (config != null &&
+          config['promptpay_id'] != null &&
+          config['promptpay_id'].toString().trim().isNotEmpty) {
+        promptPayId = config['promptpay_id'].toString().trim();
+      }
+    } catch (_) {}
+
+    // 2️⃣ Fallback: ถ้ายังไม่มี ให้ใช้เบอร์พร้อมเพย์มาตรฐานของร้าน (0622388730)
+    if (promptPayId == null || promptPayId.isEmpty) {
+      promptPayId = '0622388730';
+    }
 
     if (!mounted) return;
 
@@ -73,8 +87,12 @@ class _PaymentScreenState extends State<PaymentScreen> {
       _shouldPrint = autoPrint;
       if (_promptPayId != null && _promptPayId!.isNotEmpty) {
         final total = context.read<CartProvider>().totalAmount;
-        _qrPayload =
-            PromptPayHelper.generatePayload(_promptPayId!, amount: total);
+        try {
+          _qrPayload =
+              PromptPayHelper.generatePayload(_promptPayId!, amount: total);
+        } catch (e) {
+          debugPrint('Error generating PromptPay payload: $e');
+        }
       }
     });
   }
@@ -324,6 +342,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
           builder: (ctx) => PaymentSuccessDialog(
             orderId: orderId,
             autoPrint: _shouldPrint,
+            isDelivery: _isDelivery,
+            paymentMethod: _paymentMethod,
             onContinue: () => Navigator.of(ctx).pop(),
           ),
         );
@@ -506,23 +526,47 @@ class _PaymentScreenState extends State<PaymentScreen> {
             const SizedBox(height: 10),
 
             // 3. PromptPay QR (Show only if PROMPTPAY selected)
-            if (_paymentMethod == 'PROMPTPAY' && _qrPayload != null) ...[
+            if (_paymentMethod == 'PROMPTPAY') ...[
               const Text('สแกนจ่าย (PromptPay)',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               const SizedBox(height: 10),
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: Colors.grey.shade300),
-                  borderRadius: BorderRadius.circular(8),
+              if (_qrPayload != null)
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(color: Colors.grey.shade300),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  padding: const EdgeInsets.all(16),
+                  child: QrImageView(
+                    data: _qrPayload!,
+                    version: QrVersions.auto,
+                    size: 200.0,
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: Column(
+                    children: [
+                      const Icon(Icons.qr_code_2, size: 64, color: Colors.grey),
+                      const SizedBox(height: 12),
+                      const Text('กำลังสร้าง QR พร้อมเพย์...',
+                          style: TextStyle(color: Colors.grey)),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _loadSettings,
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: const Text('ลองใหม่'),
+                      ),
+                    ],
+                  ),
                 ),
-                padding: const EdgeInsets.all(16),
-                child: QrImageView(
-                  data: _qrPayload!,
-                  version: QrVersions.auto,
-                  size: 200.0,
-                ),
-              ),
               const SizedBox(height: 20),
               const Divider(),
               const SizedBox(height: 10),
@@ -619,23 +663,36 @@ class _PaymentScreenState extends State<PaymentScreen> {
               activeTrackColor: Colors.orange,
             ),
 
-            // 5. Print Receipt Toggle
+            // 5. Print Receipt / Delivery Note Toggle
             SwitchListTile(
-              title: const Row(
+              title: Row(
                 children: [
-                  Icon(Icons.print, color: Colors.blue),
-                  SizedBox(width: 10),
-                  Text('ปริ้นท์ใบเสร็จ (Print Receipt)'),
+                  Icon(
+                    _isDelivery && _paymentMethod == 'CREDIT'
+                        ? Icons.local_shipping
+                        : Icons.print,
+                    color: _isDelivery && _paymentMethod == 'CREDIT'
+                        ? Colors.deepOrange
+                        : Colors.blue,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(_isDelivery && _paymentMethod == 'CREDIT'
+                      ? 'ปริ้นท์ใบส่งของ A5 (Print Delivery Note)'
+                      : 'ปริ้นท์ใบเสร็จ (Print Receipt)'),
                 ],
               ),
-              subtitle: const Text('สั่งปริ้นท์ที่เครื่อง POS หน้าร้าน'),
+              subtitle: Text(_isDelivery && _paymentMethod == 'CREDIT'
+                  ? 'สั่งพิมพ์ใบส่งของ A5 ที่เครื่อง POS หน้าร้าน'
+                  : 'สั่งปริ้นท์ที่เครื่อง POS หน้าร้าน'),
               value: _shouldPrint,
               onChanged: (val) async {
                 setState(() => _shouldPrint = val);
                 final prefs = await SharedPreferences.getInstance();
                 prefs.setBool('auto_print_receipt', val);
               },
-              activeTrackColor: Colors.blue,
+              activeTrackColor: _isDelivery && _paymentMethod == 'CREDIT'
+                  ? Colors.deepOrange
+                  : Colors.blue,
             ),
 
             const SizedBox(height: 30),

@@ -7,7 +7,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:csv/csv.dart' as csv_lib;
 import 'package:s_link/features/admin/providers/export_provider.dart';
-import 'package:s_link/features/jobs/providers/job_provider.dart';
 import 'package:s_link/features/settings/screens/widgets/settings_shared_ui.dart';
 
 class DataReportsSection extends StatelessWidget {
@@ -94,50 +93,6 @@ class DataReportsSection extends StatelessWidget {
     }
   }
 
-  Future<void> _handleDeleteCompletedJobs(BuildContext context) async {
-    if (!context.mounted) return;
-
-    final jobProvider = Provider.of<JobProvider>(context, listen: false);
-
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('⚠️ ยืนยันการล้างประวัติงาน'),
-        content: const Text(
-            'คุณแน่ใจหรือไม่ว่าต้องการลบงานที่เสร็จแล้วทั้งหมด?\n\n*โปรดตรวจสอบว่าได้ Export ข้อมูลออกมาแล้ว*'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('ยกเลิก')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child:
-                const Text('ยืนยันลบ', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm != true) return;
-    if (!context.mounted) return;
-
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('กำลังดำเนินการลบ...')));
-
-    try {
-      final deletedCount = await jobProvider.deleteExportedCompletedJobs();
-
-      if (context.mounted) {
-        SnackbarUtils.showLeft(context, '✅ ล้างข้อมูลสำเร็จ: ลบไปแล้ว $deletedCount รายการ');
-      }
-    } catch (e) {
-      if (context.mounted) {
-        SnackbarUtils.showLeft(context, '❌ Error: ลบไม่สำเร็จ ($e)', isError: true);
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     if (!isAdmin) return const SizedBox.shrink();
@@ -170,14 +125,6 @@ class DataReportsSection extends StatelessWidget {
                 color: Colors.red,
                 title: 'รายงานประวัติการลา (CSV)',
                 onTap: () => _exportDataWithDateRange(context, 'Absence Report', 'absence'),
-              ),
-              SettingsSharedUI.buildDivider(),
-              SettingsSharedUI.buildModernTile(
-                icon: Icons.delete_sweep,
-                color: Colors.red,
-                title: 'ล้างข้อมูลประวัติงานที่เสร็จแล้ว',
-                subtitle: 'ระวัง! ข้อมูลจะหายถาวร',
-                onTap: () => _handleDeleteCompletedJobs(context),
               ),
             ],
           ),

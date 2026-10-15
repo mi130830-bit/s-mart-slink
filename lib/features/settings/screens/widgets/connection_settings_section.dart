@@ -22,7 +22,6 @@ class ConnectionSettingsSection extends StatefulWidget {
 class _ConnectionSettingsSectionState
     extends State<ConnectionSettingsSection> {
   String _promptPayId = '';
-  String _posDeviceId = '';
   bool _loaded = false;
 
   @override
@@ -36,7 +35,6 @@ class _ConnectionSettingsSectionState
     if (!mounted) return;
     setState(() {
       _promptPayId = prefs.getString('promptpay_id') ?? '';
-      _posDeviceId = prefs.getString('pos_device_id') ?? '';
       _loaded = true;
     });
   }
@@ -213,47 +211,6 @@ class _ConnectionSettingsSectionState
     );
   }
 
-  Future<void> _editDeviceId() async {
-    final controller = TextEditingController(text: _posDeviceId);
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('ระบุรหัสเครื่อง POS'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            labelText: 'Device UUID',
-            hintText: 'ว่าง = ส่งหาเครื่องหลัก (MASTER)',
-            helperText: 'ปล่อยว่างเพื่อใช้โหมดอัตโนมัติ',
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('ยกเลิก')),
-          ElevatedButton(
-            onPressed: () async {
-              final val = controller.text.trim();
-              final messenger = ScaffoldMessenger.of(context);
-              final nav = Navigator.of(ctx);
-              final prefs = await SharedPreferences.getInstance();
-              if (val.isEmpty) {
-                await prefs.remove('pos_device_id');
-              } else {
-                await prefs.setString('pos_device_id', val);
-              }
-              if (!mounted) return;
-              setState(() => _posDeviceId = val);
-              nav.pop();
-              messenger.showSnackBar(const SnackBar(content: Text('บันทึกเรียบร้อย')));
-            },
-            child: const Text('บันทึก'),
-          ),
-        ],
-      ),
-    );
-  }
-
-
   @override
   Widget build(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
@@ -271,7 +228,7 @@ class _ConnectionSettingsSectionState
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           child: Column(
             children: [
-              // ซ่อนจาก Driver: Driver ไม่ได้ตั้งค่า QR / DeviceID
+              // ซ่อนจาก Driver: Driver ไม่ได้ตั้งค่า QR
               if (!isDriver) ...[
                 SettingsSharedUI.buildModernTile(
                   icon: Icons.qr_code,
@@ -279,14 +236,6 @@ class _ConnectionSettingsSectionState
                   title: 'PromptPay ID (สำหรับ QR รับเงิน)',
                   subtitle: _promptPayId.isNotEmpty ? _promptPayId : 'ยังไม่ได้ตั้งค่า',
                   onTap: _editPromptPay,
-                ),
-                SettingsSharedUI.buildDivider(),
-                SettingsSharedUI.buildModernTile(
-                  icon: Icons.monitor_weight_outlined,
-                  color: Colors.blueGrey,
-                  title: 'POS Device ID (จับคู่เครื่อง)',
-                  subtitle: _posDeviceId.isNotEmpty ? _posDeviceId : 'Auto (POS_MASTER)',
-                  onTap: _editDeviceId,
                 ),
                 SettingsSharedUI.buildDivider(),
               ],

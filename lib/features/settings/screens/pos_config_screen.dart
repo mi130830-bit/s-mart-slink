@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
 
 class PosConfigScreen extends StatefulWidget {
@@ -49,25 +48,21 @@ class _PosConfigScreenState extends State<PosConfigScreen> {
       setState(() {
         _isLoading = false;
         if (success) {
-          _testResult = '✅ Connection Successful!';
+          _testResult = '✅ เชื่อมต่อเซิร์ฟเวอร์สำเร็จ!';
           _resultColor = Colors.green;
         } else {
-          _testResult = '❌ Connection Failed.';
+          _testResult = '❌ ไม่สามารถเชื่อมต่อได้ ตรวจสอบ URL หรืออินเทอร์เน็ต';
           _resultColor = Colors.red;
         }
       });
     }
+  }
 
-    if (success) {
-      try {
-        await FirebaseFirestore.instance.collection('app_settings').doc('api_config').set({
-          'base_url': url,
-          'updated_at': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-      } catch (e) {
-        debugPrint('Failed to sync to cloud: $e');
-      }
-    }
+  void _resetToDefault() {
+    setState(() {
+      _urlCtrl.text = 'https://api.namecheap.work';
+      _testResult = null;
+    });
   }
 
   @override
@@ -80,7 +75,14 @@ class _PosConfigScreenState extends State<PosConfigScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ตั้งค่าการเชื่อมต่อ (Remote)'),
+        title: const Text('ตั้งค่าการเชื่อมต่อ (Remote API)'),
+        actions: [
+          TextButton.icon(
+            onPressed: _resetToDefault,
+            icon: const Icon(Icons.restore, color: Colors.white, size: 18),
+            label: const Text('ค่าเริ่มต้น', style: TextStyle(color: Colors.white)),
+          ),
+        ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -90,16 +92,21 @@ class _PosConfigScreenState extends State<PosConfigScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'API URL (Local / Tunnel)',
+                'API URL (Cloudflare Tunnel / Server)',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
               const SizedBox(height: 8),
               TextFormField(
                 controller: _urlCtrl,
-                decoration: const InputDecoration(
-                  hintText: 'http://POS-SERVER.local:8080',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.link),
+                decoration: InputDecoration(
+                  hintText: 'https://api.namecheap.work',
+                  border: const OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.link),
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.refresh),
+                    tooltip: 'รีเซ็ตเป็นค่าเริ่มต้นของร้าน',
+                    onPressed: _resetToDefault,
+                  ),
                 ),
                 validator: (value) {
                   if (value == null || value.isEmpty) {
@@ -113,7 +120,7 @@ class _PosConfigScreenState extends State<PosConfigScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'ใส่ URL หรือ IP เครื่องแม่ เช่น http://192.168.1.100:8080 หรือ http://SERVER.local:8080',
+                'ค่ามาตรฐานประจำร้าน: https://api.namecheap.work (Secure Tunnel)',
                 style: TextStyle(color: Colors.grey, fontSize: 12),
               ),
               const SizedBox(height: 24),
