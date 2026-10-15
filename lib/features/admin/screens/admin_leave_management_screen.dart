@@ -1,6 +1,7 @@
 import 'package:s_link/utils/snackbar_utils.dart';
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:s_link/features/auth/services/user_service.dart';
+import 'package:s_link/features/auth/models/user.dart';
 import 'dart:developer';
 import 'package:s_link/features/hr/services/hr_api_service.dart';
 
@@ -56,7 +57,7 @@ class _AdminLeaveControlView extends StatefulWidget {
 }
 
 class _AdminLeaveControlViewState extends State<_AdminLeaveControlView> {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  late Future<List<UserModel>> _employeesFuture;
   final HrApiService _hrApi = HrApiService();
   final _formKey = GlobalKey<FormState>();
 
@@ -78,6 +79,12 @@ class _AdminLeaveControlViewState extends State<_AdminLeaveControlView> {
 
   double _totalDays = 1.0;
   final _reasonController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _employeesFuture = UserService().getHrEmployees();
+  }
 
   @override
   void dispose() {
@@ -232,19 +239,23 @@ class _AdminLeaveControlViewState extends State<_AdminLeaveControlView> {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 24),
-                StreamBuilder<QuerySnapshot>(
-                  stream: _firestore
-                      .collection('users')
-                      .where('role', whereIn: ['driver', 'requester']).snapshots(),
+                FutureBuilder<List<UserModel>>(
+                  future: _employeesFuture,
                   builder: (context, snapshot) {
                     if (snapshot.hasError) {
-                      return Text('Error: ${snapshot.error}');
+                      return TextButton.icon(
+                        onPressed: () => setState(() {
+                          _employeesFuture = UserService().getHrEmployees();
+                        }),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('โหลดรายชื่อ POS ไม่สำเร็จ — ลองใหม่'),
+                      );
                     }
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return const Center(child: CircularProgressIndicator());
                     }
 
-                    final users = snapshot.data!.docs;
+                    final users = snapshot.data ?? [];
                     if (users.isEmpty) return const Text('ไม่พบรายชื่อพนักงาน');
 
                     return DropdownButtonFormField<String>(
@@ -256,18 +267,17 @@ class _AdminLeaveControlViewState extends State<_AdminLeaveControlView> {
                       ),
                       initialValue: _selectedUserId,
                       items: users.map((doc) {
-                        final data = doc.data() as Map<String, dynamic>;
                         return DropdownMenuItem<String>(
                           value: doc.id,
-                          child: Text('${data['name']} (${data['role']})'),
+                          child: Text(doc.name),
                         );
                       }).toList(),
                       onChanged: (val) {
                         setState(() {
                           _selectedUserId = val;
-                          _selectedUserData = users
-                              .firstWhere((doc) => doc.id == val)
-                              .data() as Map<String, dynamic>;
+                          _selectedUserData = {
+                            'name': users.firstWhere((doc) => doc.id == val).name,
+                          };
                         });
                       },
                       validator: (val) => val == null ? 'กรุณาเลือกพนักงาน' : null,

@@ -21,6 +21,7 @@ class _HrOverrideAttendanceScreenState
   final HrApiService _hrApi = HrApiService();
   final DateTime _selectedDate = DateTime.now();
   late Future<List<Map<String, dynamic>>> _attendanceFuture;
+  late Future<List<UserModel>> _employeesFuture;
 
   @override
   void initState() {
@@ -29,6 +30,7 @@ class _HrOverrideAttendanceScreenState
   }
 
   void _reloadAttendance() {
+    _employeesFuture = UserService().getHrEmployees();
     _attendanceFuture = _hrApi.getAttendance(
       DateFormat('yyyy-MM-dd').format(_selectedDate),
     );
@@ -130,7 +132,7 @@ class _HrOverrideAttendanceScreenState
         ],
       ),
       body: FutureBuilder<List<UserModel>>(
-        future: UserService().getAllUsers(),
+        future: _employeesFuture,
         builder: (context, userSnapshot) {
           if (userSnapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -140,8 +142,10 @@ class _HrOverrideAttendanceScreenState
           }
 
           final users = userSnapshot.data ?? [];
-          final activeUsers =
-              users.where((u) => u.role.name != 'pending').toList();
+          final activeUsers = users;
+          if (activeUsers.isEmpty) {
+            return const Center(child: Text('ไม่พบพนักงานที่ใช้งานใน POS'));
+          }
 
           return FutureBuilder<List<Map<String, dynamic>>>(
             future: _attendanceFuture,
@@ -159,7 +163,8 @@ class _HrOverrideAttendanceScreenState
               for (final data in logs) {
                 final logData =
                     AttendanceLog.fromJson(data, '${data['user_id'] ?? ''}');
-                logMap[logData.userId] = logData;
+                final employeeId = data['employee_id']?.toString();
+                logMap[employeeId == null ? logData.userId : 'employee:$employeeId'] = logData;
               }
 
               return ListView.separated(
@@ -176,14 +181,14 @@ class _HrOverrideAttendanceScreenState
                   return ListTile(
                     leading: CircleAvatar(
                       backgroundColor: Colors.blue.shade100,
-                      child: Text(user.name.substring(0, 1).toUpperCase()),
+                      child: Text(user.name.isEmpty ? '?' : user.name.substring(0, 1).toUpperCase()),
                     ),
                     title: Text(user.name,
                         style: const TextStyle(fontWeight: FontWeight.bold)),
                     subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('ตำแหน่ง: ${user.role.name}'),
+                        Text('รหัสพนักงาน POS: ${user.employeeId ?? '-'}'),
                         if (hasCheckIn)
                           Text(
                               'เข้างาน: ${DateFormat('HH:mm').format(userLog!.checkInTime!)}',

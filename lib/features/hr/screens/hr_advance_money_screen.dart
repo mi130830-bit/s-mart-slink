@@ -28,7 +28,13 @@ class _HrAdvanceMoneyScreenState extends State<HrAdvanceMoneyScreen> {
   }
 
   Future<void> _showAddRequestDialog() async {
-    final users = await UserService().getAllUsers();
+    late List<UserModel> users;
+    try {
+      users = await UserService().getHrEmployees();
+    } catch (e) {
+      if (mounted) SnackbarUtils.showLeft(context, 'โหลดรายชื่อ POS ไม่สำเร็จ: $e', isError: true);
+      return;
+    }
     if (!mounted) return;
 
     UserModel? selectedUser;

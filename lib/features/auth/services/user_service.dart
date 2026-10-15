@@ -9,6 +9,25 @@ import 'package:s_link/features/pos/services/pos_api_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class UserService {
+  /// HR references are explicitly namespaced POS employee primary keys.
+  Future<List<UserModel>> getHrEmployees() async {
+    final response = await PosApiService().getRaw('/employees/hr-directory');
+    if (response is! Map || response['employees'] is! List) {
+      throw StateError('รูปแบบรายชื่อพนักงานจาก POS ไม่ถูกต้อง');
+    }
+    return (response['employees'] as List).map((entry) {
+      final role = '${entry['role']}'.toLowerCase();
+      return UserModel(
+        uid: entry['id'].toString(),
+        employeeId: entry['employee_id'].toString(),
+        email: '',
+        name: entry['name']?.toString() ?? '',
+        role: UserRole.values.firstWhere((value) => value.name.toLowerCase() == role,
+            orElse: () => UserRole.unknown),
+      );
+    }).toList();
+  }
+
   FirebaseFirestore get _firestore => FirebaseFirestore.instance;
   FirebaseMessaging get _fcm => FirebaseMessaging.instance;
 
