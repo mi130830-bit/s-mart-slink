@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 // ✅ [เพิ่ม] Import เพื่อโหลดข้อมูลภาษาไทย
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:s_link/features/hr/services/hr_api_service.dart';
 
 class DriverHolidayLogScreen extends StatefulWidget {
   const DriverHolidayLogScreen({super.key});
@@ -66,39 +67,78 @@ class _DriverHolidayLogScreenState extends State<DriverHolidayLogScreen> {
 
   // ✅ [ฟังก์ชัน] ดึงข้อมูลการลาหยุดตามช่วงวันที่
   Future<Map<String, List<DateTime>>> _fetchHolidayLogs() async {
-    // 1. ดึง logs ทั้งหมดในช่วงวันที่ที่เลือก (action: holiday_start เท่านั้น)
-    final snapshot = await FirebaseFirestore.instance
-        .collection('holiday_logs')
-        .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(_startDate))
-        // ใช้เวลาสิ้นสุดของวันเสาร์ (วันอาทิตย์เที่ยงคืน)
-        .where('date',
-            isLessThanOrEqualTo:
-                Timestamp.fromDate(_endDate.add(const Duration(days: 1))))
-        .where('action', isEqualTo: 'holiday_start')
-        .orderBy('date', descending: true)
-        .get();
+    // 1. ดึงข้อมูลใบลาจาก MySQL leave_request ผ่าน HrApiService ก่อนเป็นหลัก
+    try {
+      final leaves = await HrApiService().getLeaves();
+      if (leaves.isNotEmpty) {
+        final Map<String, List<DateTime>> driverHolidays = {};
+        for (final item in leaves) {
+          final status = (item['status']?.toString() ?? '').toUpperCase();
+          if (status == 'REJECTED') continue;
 
-    // 2. จัดกลุ่ม logs ตาม user_id
-    Map<String, List<DateTime>> driverHolidays = {};
+          final userId = item['user_id']?.toString() ?? item['employee_id']?.toString() ?? '';
+          final userName = item['employee_name']?.toString() ?? 'พนักงาน';
+          final startStr = item['start_date']?.toString();
+          final endStr = item['end_date']?.toString();
+          if (startStr == null || startStr.isEmpty) continue;
 
-    for (var doc in snapshot.docs) {
-      final data = doc.data();
-      final userId = data['user_id'] as String;
-      // ใช้ชื่อจาก log ซึ่งควรเป็นชื่อพนักงาน
-      final userName = data['user_name'] as String;
-      final date = (data['date'] as Timestamp).toDate();
+          final startDate = DateTime.tryParse(startStr);
+          final endDate = (endStr != null && endStr.isNotEmpty) ? DateTime.tryParse(endStr) : startDate;
+          if (startDate == null) continue;
 
-      // ใช้ key เป็น user_id+user_name
-      final key = '$userId|$userName';
+          final key = '$userId|$userName';
+          DateTime current = DateUtils.dateOnly(startDate);
+          final endDay = DateUtils.dateOnly(endDate ?? startDate);
 
-      if (!driverHolidays.containsKey(key)) {
-        driverHolidays[key] = [];
+          while (!current.isAfter(endDay)) {
+            if (!current.isBefore(_startDate) && !current.isAfter(_endDate)) {
+              driverHolidays.putIfAbsent(key, () => []);
+              if (!driverHolidays[key]!.contains(current)) {
+                driverHolidays[key]!.add(current);
+              }
+            }
+            current = current.add(const Duration(days: 1));
+          }
+        }
+        return driverHolidays;
       }
-      // บันทึกเฉพาะวันที่
-      driverHolidays[key]!.add(DateUtils.dateOnly(date));
+    } catch (e) {
+      debugPrint('⚠️ [DriverHolidayLog] Fetch leaves from MySQL API error: $e');
     }
 
-    return driverHolidays;
+    // 2. Fallback: ดึง logs ทั้งหมดในช่วงวันที่ที่เลือกจาก Firestore holiday_logs
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('holiday_logs')
+          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(_startDate))
+          .where('date',
+              isLessThanOrEqualTo:
+                  Timestamp.fromDate(_endDate.add(const Duration(days: 1))))
+          .where('action', isEqualTo: 'holiday_start')
+          .orderBy('date', descending: true)
+          .get();
+
+      Map<String, List<DateTime>> driverHolidays = {};
+
+      for (var doc in snapshot.docs) {
+        final data = doc.data();
+        final userId = data['user_id'] as String? ?? '';
+        final userName = data['user_name'] as String? ?? '';
+        final date = (data['date'] as Timestamp).toDate();
+
+        final key = '$userId|$userName';
+
+        if (!driverHolidays.containsKey(key)) {
+          driverHolidays[key] = [];
+        }
+        driverHolidays[key]!.add(DateUtils.dateOnly(date));
+      }
+
+      return driverHolidays;
+    } catch (e) {
+      debugPrint('⚠️ [DriverHolidayLog] Firestore fallback error: $e');
+      return {};
+    }
   }
 
   // ✅ [UI] Build ตารางสรุปรายสัปดาห์

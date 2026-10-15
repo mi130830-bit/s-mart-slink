@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:developer';
+import 'package:s_link/features/hr/services/hr_api_service.dart';
 
 class AdminLeaveProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -146,6 +147,22 @@ class AdminLeaveProvider extends ChangeNotifier {
         data['role'] = 'requester';
       }
 
+      // 1. ส่งข้อมูลบันทึกเข้า MySQL leave_request ผ่าน HrApiService ก่อน
+      try {
+        await HrApiService().createLeave({
+          'user_id': selectedUserId,
+          'leave_type': leaveType,
+          'leave_format': leaveFormat,
+          'start_date': start.toIso8601String(),
+          'end_date': end.toIso8601String(),
+          'total_days': totalDays,
+          'reason': reasonController.text.trim(),
+        });
+      } catch (e) {
+        log('Error submitting leave to MySQL API: $e');
+      }
+
+      // 2. ซิงค์ Firestore เพื่อความเข้ากันได้ย้อนหลัง
       await _firestore.collection('holiday_logs').add(data);
 
       onSuccess('บันทึกใบลาให้ $userName เรียบร้อย (รออนุมัติ)');

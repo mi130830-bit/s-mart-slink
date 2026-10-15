@@ -34,6 +34,25 @@ class CarModel {
     );
   }
 
+  factory CarModel.fromSqlMap(Map<String, dynamic> data) {
+    final plate = data['licensePlate']?.toString() ??
+        data['vehicle_plate']?.toString() ??
+        '';
+    final type = data['name']?.toString() ??
+        data['vehicle_type']?.toString() ??
+        '';
+    final name = type.isNotEmpty ? type : 'รถทะเบียน $plate';
+
+    return CarModel(
+      id: data['id']?.toString() ?? '',
+      name: name,
+      licensePlate: plate,
+      isAvailable: data['isAvailable'] == true ||
+          data['is_available'] == 1 ||
+          data['isAvailable'] == null,
+    );
+  }
+
   // Method สำหรับการส่งข้อมูลกลับไป Firestore
   Map<String, dynamic> toFirestore() {
     return {

@@ -34,12 +34,32 @@ class AttendanceService {
       };
     }
 
+    // 1. ดึงจาก POS SQL API (/config/store-location) เป็น Single Source of Truth
+    try {
+      final loc = await _apiService.getStoreLocation();
+      if (loc != null && loc['lat'] != null && loc['lng'] != null) {
+        _cachedStoreLat = loc['lat'];
+        _cachedStoreLng = loc['lng'];
+        _cachedMaxDistance = loc['maxDistance'] ?? _defaultMaxDistance;
+        _configLoadedAt = DateTime.now();
+        log('AttendanceService: Loaded store location from POS SQL ($_cachedStoreLat, $_cachedStoreLng)');
+        return {
+          'lat': _cachedStoreLat!,
+          'lng': _cachedStoreLng!,
+          'maxDistance': _cachedMaxDistance!,
+        };
+      }
+    } catch (apiErr) {
+      log('⚠️ POS SQL store location fetch failed, fallback: $apiErr');
+    }
+
+    // 2. Fallback: Firestore หรือ Default หากออฟไลน์
     try {
       final doc = await _firestore
           .collection('config')
           .doc('mobile_app')
           .get()
-          .timeout(const Duration(seconds: 10));
+          .timeout(const Duration(seconds: 5));
       if (doc.exists && doc.data() != null) {
         final data = doc.data()!;
         _cachedStoreLat = (data['store_lat'] as num?)?.toDouble();
