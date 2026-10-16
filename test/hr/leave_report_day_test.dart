@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import '../../lib/features/hr/models/leave_report_day.dart';
+import 'package:s_link/features/hr/models/leave_report_day.dart';
 
 void main() {
   test('only approved leave contributes days, clipped to requested dates', () {
