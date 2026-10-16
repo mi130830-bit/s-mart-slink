@@ -33,6 +33,25 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             }
 
             val pkg = sbn.packageName?.lowercase() ?: ""
+
+            // 🛑 1. ป้องกัน Echo Loop: บล็อกแอปสนทนา โซเชียล และ Telegram 100%
+            val blacklistedPackages = listOf(
+                "org.telegram.messenger",
+                "org.telegram.plus",
+                "org.thunderdog.challegram",
+                "telegram",
+                "jp.naver.line.android",
+                "com.facebook.orca",
+                "com.discord",
+                "com.slack",
+                "com.google.android.talk"
+            )
+            for (bp in blacklistedPackages) {
+                if (pkg.contains(bp)) {
+                    return
+                }
+            }
+
             val extras = sbn.notification?.extras ?: return
 
             val title = extras.getString(Notification.EXTRA_TITLE)
@@ -47,6 +66,51 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             val fullText = "$title $text $bigText".trim()
             if (fullText.isEmpty()) return
 
+            val lowerFullText = fullText.lowercase()
+
+            // 🛑 2. ป้องกันข้อความของบอท / ระบบร้าน (Self-Alert Echo Rejection)
+            val selfKeywords = listOf(
+                "pos notfy",
+                "pos notify",
+                "เงินเข้าบัญชีร้านค้า!",
+                "ระบบแจ้งเตือนร้านค้า",
+                "ช่องทาง:"
+            )
+            for (sk in selfKeywords) {
+                if (lowerFullText.contains(sk)) {
+                    Log.d(TAG, "Self-notification / Echo loop rejected: $sk")
+                    return
+                }
+            }
+
+            // 🛑 3. กรองยอดเงินออก (Debit / Expense) เด็ดขาดตามคำสั่งพี่ติ: "ดักจับยอดเงินเข้าอย่างเดียวนะ ยอดเงินออกไม่ต้อง"
+            val debitKeywords = listOf(
+                "โอนเงินสำเร็จ",
+                "โอนเงินให้",
+                "คุณได้โอนเงิน",
+                "โอนไปยัง",
+                "โอนให้",
+                "โอนออก",
+                "เงินออก",
+                "หักบัญชี",
+                "หักเงิน",
+                "ถอนเงิน",
+                "ชำระเงิน",
+                "ชำระค่า",
+                "จ่ายเงิน",
+                "จ่ายบิล",
+                "ซื้อสินค้า",
+                "สแกนจ่าย",
+                "ตัดเงิน",
+                "ค่าธรรมเนียม"
+            )
+            for (dk in debitKeywords) {
+                if (lowerFullText.contains(dk)) {
+                    Log.d(TAG, "Outgoing/Debit transaction skipped: $dk")
+                    return
+                }
+            }
+
             // ตรวจสอบตัวเลือกธนาคารจาก SharedPreferences
             val checkMungmee = prefs.getBoolean("flutter.payment_listener_mungmee", true)
             val checkMaemanee = prefs.getBoolean("flutter.payment_listener_maemanee", true)
@@ -57,28 +121,28 @@ class PaymentNotificationListenerService : NotificationListenerService() {
 
             var matchedSource: String? = null
 
-            // 1. กรุงศรี มั่งมี ช้อป (หลักของร้าน)
-            if (checkMungmee && (pkg.contains("mungmee") || fullText.contains("มั่งมี") || fullText.contains("krungsri"))) {
+            // 1. กรุงศรี มั่งมี ช้อป (หลักของร้าน - กรองเฉพาะกรณีมีเงินเข้า)
+            if (checkMungmee && (pkg.contains("mungmee") || lowerFullText.contains("มั่งมี") || (lowerFullText.contains("krungsri") && (lowerFullText.contains("เงินเข้า") || lowerFullText.contains("รับเงิน") || lowerFullText.contains("มีเงินเข้า"))))) {
                 matchedSource = "mungmee"
             }
             // 2. แม่มณี / SCB
-            else if (checkMaemanee && (pkg.contains("maemanee") || pkg.contains("scb") || fullText.contains("แม่มณี"))) {
+            else if (checkMaemanee && (pkg.contains("maemanee") || lowerFullText.contains("แม่มณี") || (pkg.contains("scb") && (lowerFullText.contains("เงินเข้า") || lowerFullText.contains("รับเงิน"))))) {
                 matchedSource = "maemanee"
             }
             // 3. K SHOP / กสิกร
-            else if (checkKshop && (pkg.contains("kshop") || pkg.contains("kasikorn") || fullText.contains("k shop", ignoreCase = true))) {
+            else if (checkKshop && (pkg.contains("kshop") || lowerFullText.contains("k shop") || (pkg.contains("kasikorn") && (lowerFullText.contains("เงินเข้า") || lowerFullText.contains("รับเงิน"))))) {
                 matchedSource = "kshop"
             }
             // 4. ถุงเงิน / กรุงไทย
-            else if (checkDungngern && (pkg.contains("dungngern") || pkg.contains("ktb") || fullText.contains("ถุงเงิน"))) {
+            else if (checkDungngern && (pkg.contains("dungngern") || lowerFullText.contains("ถุงเงิน") || (pkg.contains("ktb") && (lowerFullText.contains("เงินเข้า") || lowerFullText.contains("รับเงิน"))))) {
                 matchedSource = "dungngern"
             }
             // 5. ttb smart shop
-            else if (checkTtb && (pkg.contains("smartshop") || pkg.contains("ttb") || fullText.contains("smart shop", ignoreCase = true))) {
+            else if (checkTtb && (pkg.contains("smartshop") || lowerFullText.contains("smart shop") || (pkg.contains("ttb") && (lowerFullText.contains("เงินเข้า") || lowerFullText.contains("รับเงิน"))))) {
                 matchedSource = "ttb"
             }
-            // 6. ตรวจจับคำทั่วไป (ถ้าเปิดไว้)
-            else if (checkAll && (fullText.contains("รับเงิน") || fullText.contains("เงินเข้า") || fullText.contains("โอนเข้า")) && fullText.contains("บาท")) {
+            // 6. ตรวจจับคำทั่วไป (ถ้าเปิดไว้ - บังคับต้องมีคำเงินเข้าชัดเจน)
+            else if (checkAll && (lowerFullText.contains("รับเงิน") || lowerFullText.contains("เงินเข้า") || lowerFullText.contains("มีเงินเข้า") || lowerFullText.contains("โอนเข้า") || lowerFullText.contains("ได้รับเงิน")) && lowerFullText.contains("บาท")) {
                 matchedSource = "custom"
             }
 
@@ -105,10 +169,10 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                 }
             }
 
-            // ป้องกันการยิงซ้ำ (Debounce 3 วินาที)
+            // ป้องกันการยิงซ้ำ (Debounce 10 วินาที)
             val currentKey = "$matchedSource:$amount:$fullText"
             val now = System.currentTimeMillis()
-            if (currentKey == lastProcessedKey && (now - lastProcessedTime) < 3500L) {
+            if (currentKey == lastProcessedKey && (now - lastProcessedTime) < 10000L) {
                 Log.d(TAG, "Duplicate notification skipped within debounce window: $currentKey")
                 return
             }
