@@ -180,44 +180,30 @@ extension PosApiProductExtension on PosApiService {
     required double lat,
     required double lng,
     double? distanceKm,
+    int? orderId,
   }) async {
-    try {
-      final id = customerId.toString();
-      if (id.isEmpty || id == '0') return false;
-
-      final body = {
-        'gpsLocation': '$lat,$lng',
+    final response = await _sendRequest(
+      method: 'POST',
+      path: '/api/v1/customers/delivery-location',
+      body: {
+        if (orderId != null && orderId > 0) 'order_id': orderId,
+        'firebase_uid': customerId?.toString(),
         'lat': lat,
         'lng': lng,
         if (distanceKm != null) 'distanceKm': distanceKm,
-      };
-
-      final response = await _sendRequest(
-        method: 'POST',
-        path: '/api/v1/customers/$id/location',
-        body: body,
-      );
-
-      return response != null;
-    } catch (e) {
-      debugPrint('❌ API Update Customer Location Error: $e');
-      return false;
+      },
+    );
+    if (response is! Map || response['success'] != true) {
+      throw StateError('POS ไม่ยืนยันการบันทึกพิกัดลูกค้า');
     }
+    return true;
   }
 
-  // ✅ ดึงรายชื่อพนักงานทั้งหมดจาก POS SQL (Central Directory)
   Future<List<Map<String, dynamic>>> getEmployeesDirectory() async {
-    try {
-      final response = await getRaw('/employees/directory');
-      if (response != null &&
-          response is Map &&
-          response['employees'] is List) {
-        return List<Map<String, dynamic>>.from(response['employees']);
-      }
-      return [];
-    } catch (e) {
-      debugPrint('❌ API Get Employees Directory Error: $e');
-      return [];
+    final response = await getRaw('/employees/directory');
+    if (response is! Map || response['employees'] is! List) {
+      throw StateError('รูปแบบรายชื่อพนักงานจาก POS ไม่ถูกต้อง');
     }
+    return List<Map<String, dynamic>>.from(response['employees']);
   }
 }

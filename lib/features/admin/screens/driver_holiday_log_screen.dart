@@ -1,7 +1,7 @@
 // ไฟล์: lib/screens/admin/driver_holiday_log_screen.dart
 
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:s_link/features/hr/models/leave_report_day.dart';
 import 'package:intl/intl.dart';
 // ✅ [เพิ่ม] Import เพื่อโหลดข้อมูลภาษาไทย
 import 'package:intl/date_symbol_data_local.dart';
@@ -67,80 +67,17 @@ class _DriverHolidayLogScreenState extends State<DriverHolidayLogScreen> {
 
   // ✅ [ฟังก์ชัน] ดึงข้อมูลการลาหยุดตามช่วงวันที่
   Future<Map<String, List<DateTime>>> _fetchHolidayLogs() async {
-    // 1. ดึงข้อมูลใบลาจาก MySQL leave_request ผ่าน HrApiService ก่อนเป็นหลัก
-    try {
-      final leaves = await HrApiService().getLeaves();
-      if (leaves.isNotEmpty) {
-        final Map<String, List<DateTime>> driverHolidays = {};
-        for (final item in leaves) {
-          final status = (item['status']?.toString() ?? '').toUpperCase();
-          if (status == 'REJECTED') continue;
-
-          final userId = item['user_id']?.toString() ?? item['employee_id']?.toString() ?? '';
-          final userName = item['employee_name']?.toString() ?? 'พนักงาน';
-          final startStr = item['start_date']?.toString();
-          final endStr = item['end_date']?.toString();
-          if (startStr == null || startStr.isEmpty) continue;
-
-          final startDate = DateTime.tryParse(startStr);
-          final endDate = (endStr != null && endStr.isNotEmpty) ? DateTime.tryParse(endStr) : startDate;
-          if (startDate == null) continue;
-
-          final key = '$userId|$userName';
-          DateTime current = DateUtils.dateOnly(startDate);
-          final endDay = DateUtils.dateOnly(endDate ?? startDate);
-
-          while (!current.isAfter(endDay)) {
-            if (!current.isBefore(_startDate) && !current.isAfter(_endDate)) {
-              driverHolidays.putIfAbsent(key, () => []);
-              if (!driverHolidays[key]!.contains(current)) {
-                driverHolidays[key]!.add(current);
-              }
-            }
-            current = current.add(const Duration(days: 1));
-          }
-        }
-        return driverHolidays;
-      }
-    } catch (e) {
-      debugPrint('⚠️ [DriverHolidayLog] Fetch leaves from MySQL API error: $e');
+    final leaves = await HrApiService().getLeaves();
+    final holidays = <String, List<DateTime>>{};
+    for (final item in approvedLeaveDays(leaves, _startDate, _endDate)) {
+      final id = item['employee_id'] ?? item['user_id'] ?? '';
+      final name = item['employee_name'] ?? 'พนักงาน';
+      final days = holidays.putIfAbsent('$id|$name', () => []);
+      final date = item['report_date'] as DateTime;
+      if (!days.contains(date)) days.add(date);
     }
-
-    // 2. Fallback: ดึง logs ทั้งหมดในช่วงวันที่ที่เลือกจาก Firestore holiday_logs
-    try {
-      final snapshot = await FirebaseFirestore.instance
-          .collection('holiday_logs')
-          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(_startDate))
-          .where('date',
-              isLessThanOrEqualTo:
-                  Timestamp.fromDate(_endDate.add(const Duration(days: 1))))
-          .where('action', isEqualTo: 'holiday_start')
-          .orderBy('date', descending: true)
-          .get();
-
-      Map<String, List<DateTime>> driverHolidays = {};
-
-      for (var doc in snapshot.docs) {
-        final data = doc.data();
-        final userId = data['user_id'] as String? ?? '';
-        final userName = data['user_name'] as String? ?? '';
-        final date = (data['date'] as Timestamp).toDate();
-
-        final key = '$userId|$userName';
-
-        if (!driverHolidays.containsKey(key)) {
-          driverHolidays[key] = [];
-        }
-        driverHolidays[key]!.add(DateUtils.dateOnly(date));
-      }
-
-      return driverHolidays;
-    } catch (e) {
-      debugPrint('⚠️ [DriverHolidayLog] Firestore fallback error: $e');
-      return {};
-    }
+    return holidays;
   }
-
   // ✅ [UI] Build ตารางสรุปรายสัปดาห์
   Widget _buildWeeklySummaryTable(Map<String, List<DateTime>> driverHolidays) {
     // หัวข้อวันในสัปดาห์ (จันทร์-เสาร์)

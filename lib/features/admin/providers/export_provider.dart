@@ -1,7 +1,7 @@
 // ไฟล์: lib/providers/export_provider.dart
 
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:s_link/features/hr/models/leave_report_day.dart';
 import 'package:intl/intl.dart';
 import 'dart:developer';
 import 'package:excel/excel.dart';
@@ -18,92 +18,18 @@ class ExportProvider with ChangeNotifier {
   ExportProvider(this._jobService, this._masterDataService);
 
   // ----------------------------------------------------
-  // I. ABSENCE REPORT (MySQL Primary + Firestore Fallback)
+  // I. ABSENCE REPORT (Approved SQL leave only)
   // ----------------------------------------------------
   Future<List<List<dynamic>>> getAbsenceReportData(DateTime start, DateTime end) async {
-    log('ExportProvider: Fetching Absence Report from ${start.toIso8601String()} to ${end.toIso8601String()}');
-    final startDay = DateUtils.dateOnly(start);
-    final endDay = DateUtils.dateOnly(end);
-
-    List<List<dynamic>> csvData = [
-      ['Name', 'Date (DD/MM/YYYY)', 'Type', 'Reason']
+    final leaves = await HrApiService().getLeaves();
+    return [
+      ['Name', 'Date (DD/MM/YYYY)', 'Type', 'Reason'],
+      for (final item in approvedLeaveDays(leaves, start, end))
+        [item['employee_name'] ?? '',
+         DateFormat('dd/MM/yyyy').format(item['report_date'] as DateTime),
+         item['leave_type'] ?? '-', item['reason'] ?? ''],
     ];
-
-    // 1. ดึงข้อมูลจาก MySQL leave_request ผ่าน HrApiService ก่อนเป็นหลัก
-    try {
-      final leaves = await HrApiService().getLeaves();
-      if (leaves.isNotEmpty) {
-        for (final item in leaves) {
-          final status = (item['status']?.toString() ?? '').toUpperCase();
-          if (status == 'REJECTED') continue;
-
-          final userName = item['employee_name']?.toString() ?? 'Unknown';
-          final startStr = item['start_date']?.toString();
-          final endStr = item['end_date']?.toString();
-          final leaveType = item['leave_type']?.toString() ?? '-';
-          final reason = item['reason']?.toString() ?? '';
-          if (startStr == null || startStr.isEmpty) continue;
-
-          final s = DateTime.tryParse(startStr);
-          final e = (endStr != null && endStr.isNotEmpty) ? DateTime.tryParse(endStr) : s;
-          if (s == null) continue;
-
-          DateTime cur = DateUtils.dateOnly(s);
-          final eOnly = DateUtils.dateOnly(e ?? s);
-
-          while (!cur.isAfter(eOnly)) {
-            if (!cur.isBefore(startDay) && !cur.isAfter(endDay)) {
-              csvData.add([userName, DateFormat('dd/MM/yyyy').format(cur), leaveType, reason]);
-            }
-            cur = cur.add(const Duration(days: 1));
-          }
-        }
-        if (csvData.length > 1) {
-          return csvData;
-        }
-      }
-    } catch (e) {
-      log('⚠️ ExportProvider: Fetch leaves from MySQL API error: $e');
-    }
-
-    // 2. Fallback: ดึงจาก Firestore holiday_logs เดิม
-    try {
-      final endOfDay = DateTime(end.year, end.month, end.day, 23, 59, 59);
-      final snapshot = await FirebaseFirestore.instance
-          .collection('holiday_logs')
-          .where('action', isEqualTo: 'holiday_start')
-          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(start))
-          .where('date', isLessThanOrEqualTo: Timestamp.fromDate(endOfDay))
-          .orderBy('date', descending: true)
-          .get();
-
-      List<List<dynamic>> fallbackCsvData = [
-        ['Name', 'Date (DD/MM/YYYY)']
-      ];
-
-      for (var doc in snapshot.docs) {
-        final data = doc.data();
-        final String name = data['user_name'] ?? 'Unknown';
-
-        DateTime? date;
-        if (data['date'] is Timestamp) {
-          date = (data['date'] as Timestamp).toDate();
-        } else if (data['logged_at'] is Timestamp) {
-          date = (data['logged_at'] as Timestamp).toDate();
-        }
-
-        if (date != null) {
-          final String dateStr = DateFormat('dd/MM/yyyy').format(date);
-          fallbackCsvData.add([name, dateStr]);
-        }
-      }
-      return fallbackCsvData;
-    } catch (e) {
-      log('⚠️ ExportProvider: Firestore fallback error: $e');
-      return csvData;
-    }
   }
-
   // ----------------------------------------------------
   // II. DELIVERY REPORT (แก้ไข: เอาคนขับหลักออก)
   // ----------------------------------------------------

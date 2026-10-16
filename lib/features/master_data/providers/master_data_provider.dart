@@ -188,38 +188,14 @@ class MasterDataProvider with ChangeNotifier {
 
   // ✅ 3. ฟังก์ชันอัปเดตพิกัดลูกค้า (ใช้สำหรับ Complete Job) - บันทึกลง SQL เป็นหลัก
   Future<void> updateCustomerLocation(
-      String customerId, GeoPoint location) async {
-    try {
-      // 1. บันทึกลง MySQL Database ผ่าน POS API เป็น Single Source of Truth
-      try {
-        final success = await PosApiService().updateCustomerLocation(
-          customerId,
-          lat: location.latitude,
-          lng: location.longitude,
-        );
-        if (success) {
-          log('✅ Updated customer location in POS SQL for ID: $customerId');
-        }
-      } catch (sqlErr) {
-        log('⚠️ Warning: POS SQL location update error: $sqlErr');
-      }
-
-      // 2. สำรองลง Firestore เพื่อการแจ้งเตือนและการทำงานแบบออฟไลน์/ย้อนหลัง
-      try {
-        await _firestore.collection('customers').doc(customerId).set({
-          'location': location,
-          'last_updated': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-        log('Updated customer location in Firestore for ID: $customerId');
-      } catch (fsErr) {
-        log('⚠️ Firestore location backup error: $fsErr');
-      }
-    } catch (e) {
-      log('Error updating customer location: $e');
-      rethrow;
-    }
+      String customerId, GeoPoint location, {int? orderId}) async {
+    await PosApiService().updateCustomerLocation(
+      customerId,
+      lat: location.latitude,
+      lng: location.longitude,
+      orderId: orderId,
+    );
   }
-
   @override
   void dispose() {
     stopListening();

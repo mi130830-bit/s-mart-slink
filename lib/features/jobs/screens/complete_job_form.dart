@@ -298,8 +298,17 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
           _updateCustomerLocation &&
           widget.job.customerId != null &&
           (proofLocation.latitude != 0.0 || proofLocation.longitude != 0.0)) {
-        await masterData.updateCustomerLocation(
-            widget.job.customerId!, proofLocation);
+        try {
+          await masterData.updateCustomerLocation(
+              widget.job.customerId!, proofLocation,
+              orderId: widget.job.localOrderId);
+        } catch (_) {
+          if (mounted) {
+            SnackbarUtils.showLeft(context,
+                'ยังบันทึกพิกัดเข้าทะเบียนลูกค้าไม่ได้ พิกัดหลักฐานจะเก็บกับงานส่งของ',
+                isError: true);
+          }
+        }
       }
 
       // เตรียมข้อมูลทีม (ใช้ข้อมูลเดิมจาก Job ที่อนุมัติมาแล้ว)

@@ -92,33 +92,11 @@ class UserService {
 
   // ✅ ดึงรายชื่อพนักงานทั้งหมด — รวมศูนย์ไว้ที่ POS SQL (ตาราง employee_profile)
   Future<List<UserModel>> getAllUsers() async {
-    // 1. ดึงจาก POS SQL Central Directory
-    try {
-      final list = await PosApiService().getEmployeesDirectory();
-      if (list.isNotEmpty) {
-        final users = list.map((item) => UserModel.fromSqlMap(item)).toList();
-        users.sort((a, b) => a.name.compareTo(b.name));
-        log('User Service: Loaded ${users.length} employees from POS SQL directory');
-        return users;
-      }
-    } catch (e) {
-      log('⚠️ POS SQL directory fetch failed, fallback to Firestore: $e');
-    }
-
-    // 2. Fallback ไปยัง Firestore เมื่อเครื่องออฟไลน์หรือไม่สามารถติดต่อเซิร์ฟเวอร์ได้
-    try {
-      final snapshot = await _firestore.collection('users').get();
-      final users =
-          snapshot.docs.map((doc) => UserModel.fromFirestore(doc)).toList();
-
-      users.sort((a, b) => a.name.compareTo(b.name));
-      return users;
-    } catch (e, stack) {
-      log('Error getting all users from Firestore: $e\n$stack');
-      return [];
-    }
+    final list = await PosApiService().getEmployeesDirectory();
+    final users = list.map(UserModel.fromSqlMap).toList();
+    users.sort((a, b) => a.name.compareTo(b.name));
+    return users;
   }
-
   // ✅ 1.6 ดึงรายชื่อพนักงานทั้งหมด (สำหรับทีมส่งของ - Delivery Team)
   Future<List<UserModel>> getDeliveryStaff() async {
     // Return drivers from POS API to ensure MySQL IDs match when assigning jobs
@@ -215,40 +193,10 @@ class UserService {
 
   // ✅ อัปเดตข้อมูลพนักงาน (ชื่อและตำแหน่ง) พร้อมซิงค์เข้าตาราง deliverers เพื่อไม่ให้ส่งผลเสียต่อระบบประวัติจัดส่งและรายงาน
   Future<void> updateUser(String uid, String newName, String newRole) async {
-    final batch = _firestore.batch();
-
-    final userRef = _firestore.collection('users').doc(uid);
-    batch.update(userRef, {
-      'name': newName,
-      'role': newRole,
-    });
-
-    final delivererRef = _firestore.collection('deliverers').doc(uid);
-    if (newRole == 'driver' || newRole == 'requester') {
-      batch.set(
-          delivererRef,
-          {
-            'name': newName,
-            'isActive': true,
-          },
-          SetOptions(merge: true));
-    } else {
-      batch.delete(delivererRef);
-    }
-
-    await batch.commit();
+    throw StateError('กรุณาแก้ไขข้อมูลพนักงานจาก POS');
   }
 
-  // ✅ ลบข้อมูลพนักงานออกจากระบบ (กรณีเลิกจ้าง) พร้อมลบออกจากกลุ่มประวัติจัดส่งด้วย
   Future<void> deleteUser(String uid) async {
-    final batch = _firestore.batch();
-
-    final userRef = _firestore.collection('users').doc(uid);
-    batch.delete(userRef);
-
-    final delivererRef = _firestore.collection('deliverers').doc(uid);
-    batch.delete(delivererRef);
-
-    await batch.commit();
+    throw StateError('กรุณาปิดใช้งานพนักงานจาก POS');
   }
 }

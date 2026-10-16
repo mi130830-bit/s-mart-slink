@@ -28,7 +28,7 @@ class HrApiService {
 
   Future<List<Map<String, dynamic>>> _getList(String path) async {
     final result = await _api.getRaw(path);
-    if (result is! List) return const [];
+    if (result is! List) throw StateError('รูปแบบข้อมูล HR จาก POS ไม่ถูกต้อง');
     return result
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))

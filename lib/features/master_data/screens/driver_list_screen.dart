@@ -28,11 +28,13 @@ class _DriverListScreenState extends State<DriverListScreen> {
     setState(() => _isLoading = true);
     try {
       final list = await _userService.getAllUsers();
+      if (!mounted) return;
       setState(() {
         _users = list;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isLoading = false);
       if (mounted) {
         SnackbarUtils.showLeft(context, 'โหลดข้อมูลพนักงานไม่สำเร็จ: $e', isError: true);
@@ -40,138 +42,11 @@ class _DriverListScreenState extends State<DriverListScreen> {
     }
   }
 
-  void _showEditUserDialog(BuildContext context, UserModel user) {
-    final nameController = TextEditingController(text: user.name);
-    UserRole selectedRole = user.role;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (sbCtx, setDialogState) => AlertDialog(
-          title: const Text('แก้ไขข้อมูลพนักงาน'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(labelText: 'ชื่อ-นามสกุล'),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<UserRole>(
-                initialValue: selectedRole,
-                decoration: const InputDecoration(labelText: 'ตำแหน่ง (Role)'),
-                items: UserRole.values.map((role) {
-                  String label = role.name;
-                  switch (role) {
-                    case UserRole.admin:
-                      label = 'Admin (ผู้ดูแลระบบ)';
-                      break;
-                    case UserRole.requester:
-                      label = 'Requester (พนักงานหน้าร้าน)';
-                      break;
-                    case UserRole.driver:
-                      label = 'Driver (พนักงานขับรถ)';
-                      break;
-                    case UserRole.hr:
-                      label = 'HR (ฝ่ายบุคคล)';
-                      break;
-                    case UserRole.gasStation:
-                      label = 'Gas Station (เด็กปั้ม)';
-                      break;
-                    case UserRole.pending:
-                      label = 'Pending (รออนุมัติ)';
-                      break;
-                    case UserRole.unknown:
-                      label = 'Unknown (ไม่ระบุ)';
-                      break;
-                  }
-                  return DropdownMenuItem<UserRole>(
-                    value: role,
-                    child: Text(label),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  if (val != null) {
-                    setDialogState(() {
-                      selectedRole = val;
-                    });
-                  }
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('ยกเลิก'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (nameController.text.trim().isEmpty) return;
-                try {
-                  String roleStr = selectedRole.name;
-                  if (selectedRole == UserRole.gasStation) {
-                    roleStr = 'gas_station';
-                  }
-                  await _userService.updateUser(
-                    user.uid,
-                    nameController.text.trim(),
-                    roleStr,
-                  );
-                  if (sbCtx.mounted) {
-                    Navigator.pop(sbCtx);
-                    _loadUsers();
-                    SnackbarUtils.showLeft(sbCtx, 'บันทึกข้อมูลสำเร็จ');
-                  }
-                } catch (e) {
-                  debugPrint('Error: $e');
-                }
-              },
-              child: const Text('บันทึก'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _confirmDelete(BuildContext context, UserModel user) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('ยืนยันการลบพนักงาน'),
-        content: Text('ต้องการลบพนักงาน "${user.name}" ออกจากระบบใช่ไหม?\nการลบนี้จะทำให้พนักงานไม่สามารถล็อกอินได้อีก และชื่อจะถูกนำออกจากฐานข้อมูล'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('ยกเลิก'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () async {
-              try {
-                await _userService.deleteUser(user.uid);
-                if (ctx.mounted) {
-                  Navigator.pop(ctx);
-                  _loadUsers();
-                  SnackbarUtils.showLeft(ctx, 'ลบพนักงานสำเร็จ');
-                }
-              } catch (e) {
-                debugPrint('Error: $e');
-              }
-            },
-            child: const Text('ลบพนักงาน', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('จัดการข้อมูลพนักงาน'),
+        title: const Text('รายชื่อพนักงานจาก POS'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -236,38 +111,11 @@ class _DriverListScreenState extends State<DriverListScreen> {
                           child: Icon(roleIcon, color: roleColor),
                         ),
                         title: Text(user.name),
-                        subtitle: Text('สิทธิ์: $roleLabel\nUsername: ${user.email.replaceAll('@s-link.local', '')}'),
+                        subtitle: Text('สิทธิ์: $roleLabel\nรหัสพนักงาน: ${user.employeeId ?? '-'}'),
                         isThreeLine: true,
-                        trailing: PopupMenuButton<String>(
-                          onSelected: (value) {
-                            if (value == 'edit') {
-                              _showEditUserDialog(context, user);
-                            } else if (value == 'delete') {
-                              _confirmDelete(context, user);
-                            }
-                          },
-                          itemBuilder: (ctx) => [
-                            const PopupMenuItem(
-                              value: 'edit',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.edit, color: Colors.blue),
-                                  SizedBox(width: 8),
-                                  Text('แก้ไขข้อมูล'),
-                                ],
-                              ),
-                            ),
-                            const PopupMenuItem(
-                              value: 'delete',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.delete, color: Colors.red),
-                                  SizedBox(width: 8),
-                                  Text('ลบพนักงาน'),
-                                ],
-                              ),
-                            ),
-                          ],
+                        trailing: const Tooltip(
+                          message: 'แก้ไขข้อมูลและปิดใช้งานพนักงานจาก POS',
+                          child: Icon(Icons.info_outline),
                         ),
                       ),
                     );
