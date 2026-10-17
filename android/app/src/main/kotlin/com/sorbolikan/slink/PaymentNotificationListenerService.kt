@@ -67,7 +67,14 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
                 ?: ""
 
-            val fullText = "$title $text $bigText".trim()
+            // ใช้ bigText เป็นหลักหากมี (เพราะมักเป็นข้อความเต็ม) ถ้าไม่มีใช้ text เพื่อป้องกันข้อความซ้ำซ้อน
+            val messageBody = when {
+                bigText.isNotEmpty() -> bigText
+                text.isNotEmpty() -> text
+                else -> ""
+            }
+
+            val fullText = "$title $messageBody".trim()
             if (fullText.isEmpty()) return
 
             val lowerFullText = fullText.lowercase()
@@ -178,10 +185,10 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                 return
             }
 
-            // ป้องกันการยิงซ้ำ (Debounce 10 วินาที)
-            val currentKey = "$matchedSource:$amount:$fullText"
+            // ป้องกันการยิงซ้ำ (Debounce 15 วินาที สำหรับแหล่งที่มา + ยอดเงินเดียวกัน ไม่นำ fullText มารวมเพื่อบล็อก stage event ในเสี้ยววินาที)
+            val currentKey = "$matchedSource:$amount"
             val now = System.currentTimeMillis()
-            if (currentKey == lastProcessedKey && (now - lastProcessedTime) < 10000L) {
+            if (currentKey == lastProcessedKey && (now - lastProcessedTime) < 15000L) {
                 Log.d(TAG, "Duplicate notification skipped within debounce window: $currentKey")
                 return
             }
