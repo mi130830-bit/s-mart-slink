@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../services/payment_listener_service.dart';
@@ -10,7 +11,12 @@ class PaymentSyncSettingsScreen extends StatefulWidget {
       _PaymentSyncSettingsScreenState();
 }
 
-class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> {
+class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> with WidgetsBindingObserver {
+  StreamSubscription<Map<String, dynamic>>? _captureSubscription;
+  Timer? _statusTimer;
+  String _delivery = 'ยังไม่มีรายการส่ง';
+  bool _connected = false;
+  DateTime? _lastLine;
   final _service = PaymentListenerService();
   bool _isLoading = true;
   bool _isPermissionGranted = false;
@@ -38,11 +44,13 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _statusTimer = Timer.periodic(const Duration(seconds: 3), (_) => _refreshStatus());
     _urlCtrl = TextEditingController();
     _loadData();
 
     // ดักฟัง Event ถ้ามีการดักจับเกิดขึ้นขณะเปิดหน้านี้
-    _service.onCaptured.listen((data) {
+    _captureSubscription = _service.onCaptured.listen((data) {
       if (mounted) {
         setState(() {
           _lastSource = data['source']?.toString();
@@ -73,9 +81,33 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _statusTimer?.cancel();
+    _captureSubscription?.cancel();
     _urlCtrl.dispose();
     _testAmountCtrl.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadData();
+  }
+
+  Future<void> _refreshStatus() async {
+    final settings = await _service.loadSettings();
+    if (!mounted) return;
+    setState(() {
+      _connected = settings['connected'] == true;
+      _delivery = settings['delivery'] as String? ?? 'ยังไม่มีรายการส่ง';
+      final lineTs = settings['lastLine'] as int?;
+      _lastLine = lineTs == null ? null : DateTime.fromMillisecondsSinceEpoch(lineTs);
+      _lastSource = settings['lastSource'] as String?;
+      _lastAmount = settings['lastAmount'] as String?;
+      _lastText = settings['lastText'] as String?;
+      final ts = settings['lastTimestamp'] as int?;
+      _lastTime = ts == null ? null : DateTime.fromMillisecondsSinceEpoch(ts);
+    });
   }
 
   Future<void> _loadData() async {
@@ -86,6 +118,8 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> {
     if (mounted) {
       setState(() {
         _isPermissionGranted = granted;
+        _connected = settings['connected'] == true;
+        _delivery = settings['delivery'] as String? ?? 'ยังไม่มีรายการส่ง';
         _enabled = settings['enabled'] as bool;
         _urlCtrl.text = settings['targetUrl'] as String;
         _mungmee = settings['mungmee'] as bool;
@@ -121,7 +155,11 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> {
   }
 
   Future<void> _onTestSend() async {
-    final amount = double.tryParse(_testAmountCtrl.text) ?? 1200.0;
+    final amount = double.tryParse(_testAmountCtrl.text);
+    if (amount == null || !amount.isFinite || amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('กรอกยอดทดสอบมากกว่า 0')));
+      return;
+    }
     setState(() => _isTesting = true);
 
     final success = await _service.sendTestNotification(
@@ -155,7 +193,7 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             backgroundColor: Colors.red,
-            content: Text('ส่งทดสอบไม่สำเร็จ กรุณาตรวจสอบ URL หรือการเชื่อมต่อเน็ต'),
+            content: Text('เซิร์ฟเวอร์ยังไม่ยืนยันรับรายการ อาจซ้ำหรือเน็ตขัดข้อง กรุณาตรวจสถานะก่อนลองใหม่'),
           ),
         );
       }
@@ -193,7 +231,19 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> {
                   const SizedBox(height: 16),
 
                   // 3. ตัวเลือกแอปธนาคารที่ต้องการดักจับ
-                  _buildBankSelectionCard(),
+                  const Card(child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('รับเฉพาะแจ้งเตือนเงินเข้าจาก LINE เช่น Krungsri Simple\nเปิดแจ้งเตือนและแสดงเนื้อหาข้อความของ LINE บนมือถือเครื่องนี้'),
+                  )),
+                  ListTile(
+                    leading: Icon(_connected ? Icons.check_circle : Icons.warning_amber),
+                    title: Text(!_enabled ? 'ปิดรับเงินเข้าอยู่' : _connected ? 'ตัวดัก LINE เชื่อมต่อแล้ว' : 'ตัวดัก LINE ยังไม่เชื่อมต่อ'),
+                    subtitle: Text('$_delivery\n${_lastLine == null ? 'ยังไม่พบแจ้งเตือน LINE ตั้งแต่ติดตั้งรุ่นนี้' : 'เห็นแจ้งเตือน LINE ล่าสุด ${DateFormat('dd/MM HH:mm:ss').format(_lastLine!)}'}'),
+                    trailing: TextButton(onPressed: () async {
+                      await _saveCurrentSettings();
+                      await _refreshStatus();
+                    }, child: const Text('เชื่อมใหม่')),
+                  ),
                   const SizedBox(height: 16),
 
                   // 4. แผงทดสอบยิงยอดเงินเข้าจอ POS
@@ -247,7 +297,7 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> {
                   const SizedBox(height: 2),
                   Text(
                     _isPermissionGranted
-                        ? 'แอปสามารถอ่านการแจ้งเตือนเงินเข้าในพื้นหลังได้ (จอดับได้)'
+                        ? 'อนุญาตแล้ว — ตรวจสถานะตัวดัก LINE ด้านล่างอีกครั้ง'
                         : 'กดปุ่มด้านขวาเพื่อเปิด "Notification Access" ให้แอป S-Link',
                     style: TextStyle(
                       fontSize: 12,
@@ -310,122 +360,6 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> {
     );
   }
 
-  Widget _buildBankSelectionCard() {
-    return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.account_balance, color: Colors.indigo),
-                SizedBox(width: 8),
-                Text(
-                  'แอปธนาคารที่ต้องการดักจับ',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'รองรับแอปพ่อค้าแม่ค้า 5 ธนาคารหลัก เลือกเปิดแอปที่ต้องการใช้งาน:',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-            const Divider(height: 24),
-            _buildBankCheckbox(
-              title: 'กรุงศรี มั่งมี ช้อป (หลักของร้าน)',
-              subtitle: 'com.krungsri.mungmeeshop (บัญชีปัจจุบันของร้าน ส.บริการ)',
-              iconColor: const Color(0xFFFFCC00),
-              value: _mungmee,
-              onChanged: (v) {
-                setState(() => _mungmee = v ?? true);
-                _saveCurrentSettings();
-              },
-            ),
-            _buildBankCheckbox(
-              title: 'แม่มณี (SCB ไทยพาณิชย์)',
-              subtitle: 'com.scb.maemanee / SCB EASY',
-              iconColor: const Color(0xFF4E2A84),
-              value: _maemanee,
-              onChanged: (v) {
-                setState(() => _maemanee = v ?? true);
-                _saveCurrentSettings();
-              },
-            ),
-            _buildBankCheckbox(
-              title: 'K SHOP (กสิกรไทย)',
-              subtitle: 'com.kasikorn.kshop / K PLUS',
-              iconColor: const Color(0xFF138f2d),
-              value: _kshop,
-              onChanged: (v) {
-                setState(() => _kshop = v ?? true);
-                _saveCurrentSettings();
-              },
-            ),
-            _buildBankCheckbox(
-              title: 'ถุงเงิน (กรุงไทย)',
-              subtitle: 'ktb.cs.dungngern / Krungthai NEXT',
-              iconColor: const Color(0xFF00A3E0),
-              value: _dungngern,
-              onChanged: (v) {
-                setState(() => _dungngern = v ?? true);
-                _saveCurrentSettings();
-              },
-            ),
-            _buildBankCheckbox(
-              title: 'ttb smart shop (ทีทีบี)',
-              subtitle: 'com.ttbbank.smartshop / ttb touch',
-              iconColor: const Color(0xFF002D62),
-              value: _ttb,
-              onChanged: (v) {
-                setState(() => _ttb = v ?? true);
-                _saveCurrentSettings();
-              },
-            ),
-            _buildBankCheckbox(
-              title: 'ตรวจจับข้อความโอนเงินทั่วไป',
-              subtitle: 'ดักจับการแจ้งเตือนที่มีคำว่า รับเงิน / เงินเข้า / บาท',
-              iconColor: Colors.teal,
-              value: _all,
-              onChanged: (v) {
-                setState(() => _all = v ?? true);
-                _saveCurrentSettings();
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBankCheckbox({
-    required String title,
-    required String subtitle,
-    required Color iconColor,
-    required bool value,
-    required ValueChanged<bool?> onChanged,
-  }) {
-    return CheckboxListTile(
-      value: value,
-      onChanged: onChanged,
-      contentPadding: EdgeInsets.zero,
-      activeColor: Colors.indigo.shade700,
-      secondary: Container(
-        width: 14,
-        height: 14,
-        decoration: BoxDecoration(
-          color: iconColor,
-          shape: BoxShape.circle,
-        ),
-      ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.grey)),
-    );
-  }
-
   Widget _buildTestCard() {
     return Card(
       elevation: 2,
@@ -447,7 +381,7 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> {
             ),
             const SizedBox(height: 6),
             const Text(
-              'กดส่งยอดจำลองเพื่อทดสอบว่าหน้าจอ POS เด้งแบนเนอร์และมีเสียงพูดหรือไม่',
+              'ส่งยอดจำลองถึง POS และ Telegram พร้อมบันทึกประวัติแจ้งเตือน ไม่ใช่เงินเข้าจริง และไม่ได้ทดสอบสิทธิ์อ่าน LINE',
               style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
             const Divider(height: 24),

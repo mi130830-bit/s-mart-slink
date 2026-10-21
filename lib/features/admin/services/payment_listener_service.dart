@@ -46,7 +46,13 @@ class PaymentListenerService {
   /// ดึงค่าการตั้งค่าทั้งหมด
   Future<Map<String, dynamic>> loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    bool connected = false;
+    try { connected = await _channel.invokeMethod<bool>('listenerStatus') ?? false; } catch (_) {}
     return {
+      'connected': connected,
+      'delivery': prefs.getString('payment_listener_delivery'),
+      'lastLine': prefs.getInt('payment_listener_last_line'),
       'enabled': prefs.getBool('payment_listener_enabled') ?? false,
       'targetUrl': prefs.getString('payment_listener_target_url') ??
           'https://api.namecheap.work/api/v1/payment/webhook',
@@ -83,6 +89,9 @@ class PaymentListenerService {
     await prefs.setBool('payment_listener_dungngern', dungngern);
     await prefs.setBool('payment_listener_ttb', ttb);
     await prefs.setBool('payment_listener_all', all);
+    if (enabled) {
+      try { await _channel.invokeMethod('reconnectListener'); } catch (_) {}
+    }
   }
 
   /// ส่งยิง Webhook ทดสอบ

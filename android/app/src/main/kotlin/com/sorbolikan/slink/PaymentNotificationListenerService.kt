@@ -14,11 +14,25 @@ class PaymentNotificationListenerService : NotificationListenerService() {
 
     companion object {
         private const val TAG = "PaymentListener"
+        @Volatile var connected = false
         private var lastProcessedKey: String = ""
         private var lastProcessedTime: Long = 0L
 
         // Listener สำหรับแจ้งเตือนไปยัง Flutter เมื่อแอปเปิดอยู่
         var onNotificationCaptured: ((source: String, amount: Double, text: String) -> Unit)? = null
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        connected = true
+    }
+
+    override fun onListenerDisconnected() {
+        connected = false
+        super.onListenerDisconnected()
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
+            requestRebind(android.content.ComponentName(this, PaymentNotificationListenerService::class.java))
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -52,10 +66,11 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             }
 
             // 🛑 2. กรองเฉพาะ LINE เท่านั้นตามคำสั่งพี่ติ: "ลองเปลี่ยนตรวจจับจากไลน์ ไม่ต้องตรวจจาก app ธนาคาร"
-            if (!pkg.contains("line")) {
+            if (pkg != "jp.naver.line.android") {
                 return
             }
 
+            prefs.edit().putLong("flutter.payment_listener_last_line", System.currentTimeMillis()).apply()
             val extras = sbn.notification?.extras ?: return
 
             val title = extras.getString(Notification.EXTRA_TITLE)
@@ -71,7 +86,8 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             val messageBody = when {
                 bigText.isNotEmpty() -> bigText
                 text.isNotEmpty() -> text
-                else -> ""
+                else -> extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                    ?.joinToString("\n") ?: ""
             }
 
             val fullText = "$title $messageBody".trim()
@@ -186,7 +202,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             }
 
             // ป้องกันการยิงซ้ำ (Debounce 15 วินาที สำหรับแหล่งที่มา + ยอดเงินเดียวกัน ไม่นำ fullText มารวมเพื่อบล็อก stage event ในเสี้ยววินาที)
-            val currentKey = "$matchedSource:$amount"
+            val currentKey = "$matchedSource:$fullText"
             val now = System.currentTimeMillis()
             if (currentKey == lastProcessedKey && (now - lastProcessedTime) < 15000L) {
                 Log.d(TAG, "Duplicate notification skipped within debounce window: $currentKey")
@@ -195,10 +211,11 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             lastProcessedKey = currentKey
             lastProcessedTime = now
 
-            Log.i(TAG, "🔔 Payment Captured! Source: $matchedSource, Amount: $amount, Text: $fullText")
+            Log.i(TAG, "Payment captured; forwarding to server")
 
             // บันทึก Log ล่าสุดลง SharedPreferences เพื่อให้ UI หน้าจอดูได้
             prefs.edit().apply {
+                putString("flutter.payment_listener_delivery", "กำลังส่งถึงเซิร์ฟเวอร์…")
                 putString("flutter.payment_listener_last_source", matchedSource)
                 putString("flutter.payment_listener_last_amount", amount.toString())
                 putString("flutter.payment_listener_last_text", fullText)
@@ -238,36 +255,59 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         timestamp: Long
     ) {
         Thread {
-            try {
-                val json = JSONObject().apply {
-                    put("source", source)
-                    put("packageName", packageName)
-                    put("amount", amount)
-                    put("title", title)
-                    put("text", text)
-                    put("timestamp", timestamp)
+            val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            fun status(message: String) {
+                // An older request must not overwrite the newest capture's status.
+                if (prefs.getLong("flutter.payment_listener_last_timestamp", 0L) == timestamp) {
+                    prefs.edit().putString("flutter.payment_listener_delivery", message).apply()
                 }
-
-                val url = URL(urlStr)
-                val conn = url.openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"
-                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                conn.setRequestProperty("X-Payment-Secret", "SmartPOS-Payment-2026")
-                conn.connectTimeout = 6000
-                conn.readTimeout = 6000
-                conn.doOutput = true
-
-                OutputStreamWriter(conn.outputStream, "UTF-8").use { writer ->
-                    writer.write(json.toString())
-                    writer.flush()
-                }
-
-                val responseCode = conn.responseCode
-                Log.i(TAG, "Webhook sent to $urlStr -> Response Code: $responseCode")
-                conn.disconnect()
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to send webhook to $urlStr: ${e.message}")
             }
+            val json = JSONObject().apply {
+                put("source", source)
+                put("packageName", packageName)
+                put("amount", amount)
+                put("title", title)
+                put("text", text)
+                put("timestamp", timestamp)
+            }
+            // Three bounded attempts stay inside the server's 60-second dedup window.
+            for (attempt in 1..3) {
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = URL(urlStr).openConnection() as HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    conn.setRequestProperty("X-Payment-Secret", "SmartPOS-Payment-2026")
+                    conn.connectTimeout = 6000
+                    conn.readTimeout = 6000
+                    conn.doOutput = true
+                    OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(json.toString()) }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                    val result = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
+                    val accepted = result.optString("status") == "ok"
+                    val duplicate = result.optString("status") == "ignored" &&
+                        result.optString("reason").startsWith("Duplicate payment notification")
+                    if (code in 200..299 && (accepted || duplicate)) {
+                        status(if (duplicate) "เซิร์ฟเวอร์ข้ามรายการซ้ำ — ตรวจยอดที่ POS" else "ส่งถึงเซิร์ฟเวอร์แล้ว — ตรวจเสียงที่ POS")
+                        return@Thread
+                    }
+                    if (code in 200..499) {
+                        status("เซิร์ฟเวอร์ไม่รับรายการ (HTTP $code) — ตรวจการตั้งค่า")
+                        return@Thread
+                    }
+                } catch (_: Exception) {
+                    // Retry a transient network failure without logging banking text.
+                } finally {
+                    conn?.disconnect()
+                }
+                if (attempt < 3) {
+                    status("เน็ตขัดข้อง กำลังส่งซ้ำ ($attempt/3)…")
+                    Thread.sleep(1000L)
+                }
+            }
+            status("ส่งไม่สำเร็จหลังลอง 3 ครั้ง — ตรวจเน็ตและตรวจยอดรายการนี้ที่ POS")
         }.start()
     }
 }

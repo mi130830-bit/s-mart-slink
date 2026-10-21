@@ -20,6 +20,14 @@ class MainActivity : FlutterActivity() {
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         methodChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
+                "listenerStatus" -> result.success(PaymentNotificationListenerService.connected)
+                "reconnectListener" -> {
+                    if (android.os.Build.VERSION.SDK_INT >= 24) {
+                        android.service.notification.NotificationListenerService.requestRebind(
+                            android.content.ComponentName(this, PaymentNotificationListenerService::class.java))
+                    }
+                    result.success(true)
+                }
                 "isPermissionGranted" -> {
                     try {
                         val flat = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
@@ -48,8 +56,8 @@ class MainActivity : FlutterActivity() {
                     Thread {
                         try {
                             val json = JSONObject().apply {
-                                put("source", source)
-                                put("packageName", "com.krungsri.mungmeeshop")
+                                put("source", "${source}_line")
+                                put("packageName", "jp.naver.line.android")
                                 put("amount", amount)
                                 put("title", "ทดสอบจาก S-Link Admin")
                                 put("text", text)
@@ -71,10 +79,14 @@ class MainActivity : FlutterActivity() {
                             }
 
                             val code = conn.responseCode
+                            val responseBody = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                                ?.bufferedReader()?.use { it.readText() } ?: "{}"
+                            val accepted = try { JSONObject(responseBody).optString("status") == "ok" }
+                                catch (_: Exception) { false }
                             conn.disconnect()
 
                             runOnUiThread {
-                                if (code in 200..299) {
+                                if (code in 200..299 && accepted) {
                                     result.success(mapOf("status" to "ok", "code" to code))
                                 } else {
                                     result.error("HTTP_ERROR", "Server responded with code: $code", null)
