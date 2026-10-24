@@ -47,6 +47,13 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
   bool get _isUnpaidJob =>
       !widget.job.isPaid && widget.job.price != null && widget.job.price! > 0;
 
+  bool _isValidThailandLocation(double lat, double lng) {
+    if (lat == 0.0 && lng == 0.0) return false;
+    // ขอบเขตพิกัดประเทศไทย: Lat 5.0 - 21.0, Lon 97.0 - 106.0
+    // ดักจับพิกัด Default Android Emulator / Googleplex (37.422, -122.084)
+    return lat >= 5.0 && lat <= 21.0 && lng >= 97.0 && lng <= 106.0;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -230,8 +237,12 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
       }
 
       // พยายามดึงพิกัดปัจจุบัน (ไม่บังคับ ถ้าดึงไม่ได้หรือไม่เปิด GPS ก็ให้ปิดงานได้)
-      GeoPoint proofLocation =
-          widget.job.destinationLocation ?? const GeoPoint(0, 0);
+      GeoPoint proofLocation = (widget.job.destinationLocation != null &&
+              _isValidThailandLocation(
+                  widget.job.destinationLocation!.latitude,
+                  widget.job.destinationLocation!.longitude))
+          ? widget.job.destinationLocation!
+          : const GeoPoint(0, 0);
       bool isLocationOverridden = false;
 
       try {
@@ -255,9 +266,14 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
               position = await Geolocator.getLastKnownPosition();
             }
 
-            if (position != null) {
+            if (position != null &&
+                _isValidThailandLocation(position.latitude, position.longitude)) {
               proofLocation = GeoPoint(position.latitude, position.longitude);
             } else {
+              if (position != null) {
+                debugPrint(
+                    '⚠️ Ignored invalid/out-of-bounds GPS: ${position.latitude}, ${position.longitude}');
+              }
               isLocationOverridden = true;
             }
           } else {
@@ -297,7 +313,7 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
       if (!isLocationOverridden &&
           _updateCustomerLocation &&
           widget.job.customerId != null &&
-          (proofLocation.latitude != 0.0 || proofLocation.longitude != 0.0)) {
+          _isValidThailandLocation(proofLocation.latitude, proofLocation.longitude)) {
         try {
           await masterData.updateCustomerLocation(
               widget.job.customerId!, proofLocation,
