@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -59,7 +58,7 @@ class _PaintMixerScreenState extends State<PaintMixerScreen> {
         maxWidth: 1920,
         maxHeight: 1920,
       );
-      if (picked != null) {
+      if (picked != null && mounted) {
         setState(() {
           if (photoNumber == 1) {
             _photo1 = File(picked.path);
@@ -132,7 +131,7 @@ class _PaintMixerScreenState extends State<PaintMixerScreen> {
     });
 
     _showCustomSnackBar(
-      '🚀 ส่งคิวผสมสีเรียบร้อยค่ะ! ถ่ายสีถัดไปต่อได้ทันที',
+      'กำลังส่งรูปให้เจนนี่ ถ่ายสีถัดไปต่อได้ทันที',
       color: Colors.indigo.shade700,
     );
 
@@ -153,26 +152,13 @@ class _PaintMixerScreenState extends State<PaintMixerScreen> {
 
       if (!mounted) return;
 
-      if (status == 'AUTO_PASSED') {
-        setState(() {
-          task.status = PaintTaskStatus.approved;
-          task.resultData = data;
-          task.statusMessage = '✅ พร้อมขายหน้าร้าน (ราคาเดิมตรงกัน)';
-        });
-        _showCustomSnackBar(
-          '✅ สีผสม ${data?['name'] ?? ''} พร้อมขายแล้วค่ะ! ราคา ฿${(data?['retailPrice'] as num?)?.toStringAsFixed(2) ?? ''}',
-          color: Colors.green.shade700,
-        );
-      } else if (status == 'PENDING_APPROVAL') {
+      if (status == 'PENDING_APPROVAL' && draftId != null && draftId.isNotEmpty) {
         setState(() {
           task.status = PaintTaskStatus.pendingApproval;
           task.draftId = draftId;
           task.resultData = data;
-          task.statusMessage = '⏳ ส่งคำขอไปยัง Telegram พี่ติแล้ว กำลังรออนุมัติ...';
+          task.statusMessage = 'ส่งรูปเข้าคิวเจนนี่แล้ว ตรวจและตอบรับต่อใน Telegram';
         });
-        if (draftId != null && draftId.isNotEmpty) {
-          _startPollingApproval(task);
-        }
       } else {
         setState(() {
           task.status = PaintTaskStatus.error;
@@ -188,57 +174,6 @@ class _PaintMixerScreenState extends State<PaintMixerScreen> {
       });
       _showCustomSnackBar(task.statusMessage!, color: Colors.red.shade700);
     }
-  }
-
-  void _startPollingApproval(PaintMixTask task) {
-    task.pollingTimer?.cancel();
-    task.pollingTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
-      if (task.draftId == null) {
-        timer.cancel();
-        return;
-      }
-      try {
-        final res = await PosApiService().checkPaintDraftStatus(task.draftId!);
-        final status = res['status']?.toString();
-        if (status == 'APPROVED') {
-          timer.cancel();
-          if (mounted) {
-            setState(() {
-              task.status = PaintTaskStatus.approved;
-              final d = res['data'] is Map ? Map<String, dynamic>.from(res['data']) : {};
-              task.resultData = {
-                ...?task.resultData,
-                'productId': d['productId'] ?? task.resultData?['productId'],
-                'barcode': d['barcode'] ?? task.resultData?['barcode'],
-                'name': d['name'] ?? task.resultData?['name'],
-                'retailPrice': d['retailPrice'] ?? task.resultData?['retailPrice'],
-                'baseName': d['baseName'] ?? task.resultData?['baseName'],
-                'recipeStr': d['recipeStr'] ?? task.resultData?['recipeStr'],
-                'canSize': d['canSize'] ?? task.resultData?['canSize'],
-                'recipeItems': d['recipeItems'] ?? task.resultData?['recipeItems'],
-              };
-              task.statusMessage = '🎉 พี่ติอนุมัติแล้ว พร้อมขาย!';
-            });
-            _showCustomSnackBar(
-              '🎉 พี่ติกดยืนยันอนุมัติ ${task.resultData?['name'] ?? ''} ใน Telegram แล้วค่ะ!',
-              color: Colors.green.shade700,
-            );
-          }
-        } else if (status == 'REJECTED') {
-          timer.cancel();
-          if (mounted) {
-            setState(() {
-              task.status = PaintTaskStatus.rejected;
-              task.statusMessage = '❌ พี่ติปฏิเสธคำขอนี้ใน Telegram';
-            });
-            _showCustomSnackBar(
-              '❌ คำขอ ${task.resultData?['name'] ?? ''} ถูกปฏิเสธใน Telegram',
-              color: Colors.orange.shade800,
-            );
-          }
-        }
-      } catch (_) {}
-    });
   }
 
   void _clearAllTasks() {
@@ -257,7 +192,7 @@ class _PaintMixerScreenState extends State<PaintMixerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('🎨 สแกนสูตรสีผสม (Paint AI)'),
+        title: const Text('🎨 ส่งรูปสูตรสีให้เจนนี่'),
         backgroundColor: Colors.indigo,
         foregroundColor: Colors.white,
         actions: [
@@ -319,12 +254,12 @@ class _PaintMixerScreenState extends State<PaintMixerScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'ผู้ช่วยผสมสีอัจฉริยะ (ระบบคิวต่อเนื่อง)',
+                                'ส่งรูปให้เจนนี่ตรวจใน Telegram',
                                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.indigo),
                               ),
                               SizedBox(height: 2),
                               Text(
-                                'ถ่ายรูป 2 จอแล้วกดส่งได้ทันที! ระบบจะประมวลผลเบื้องหลัง พนักงานสามารถถ่ายสีถัดไปต่อเนื่องได้เลยค่ะ',
+                                'ถ่ายรูปสูตรสีและราคาขาย แล้วกดส่ง ตรวจสูตรและตอบรับใน Telegram ได้เลยค่ะ',
                                 style: TextStyle(fontSize: 12, color: Colors.black87),
                               ),
                             ],
@@ -356,7 +291,7 @@ class _PaintMixerScreenState extends State<PaintMixerScreen> {
                         photoNumber: 2,
                         file: _photo2,
                         title: '2. จอราคา',
-                        subtitle: 'ราคาเบส, แม่สี, รวม, ภาษี',
+                        subtitle: 'ราคาขายสุทธิรวมภาษี',
                         icon: Icons.calculate,
                         color: Colors.orange.shade800,
                         onTap: () => _showImageSourceDialog(2),
@@ -382,7 +317,7 @@ class _PaintMixerScreenState extends State<PaintMixerScreen> {
                   icon: const Icon(Icons.send_rounded),
                   label: Text(
                     _photo1 != null && _photo2 != null
-                        ? '🚀 ส่งวิเคราะห์สูตรสี & พร้อมถ่ายสีถัดไป'
+                        ? 'ส่งรูปให้เจนนี่ใน Telegram'
                         : 'กรุณาถ่ายรูปให้ครบทั้ง 2 จอเพื่อส่ง',
                     style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                   ),
@@ -405,7 +340,7 @@ class _PaintMixerScreenState extends State<PaintMixerScreen> {
                         ],
                       ),
                       Text(
-                        'เสร็จสิ้น ${_tasks.where((t) => t.status == PaintTaskStatus.approved).length}/${_tasks.length}',
+                        'ส่งแล้ว ${_tasks.where((t) => t.status == PaintTaskStatus.pendingApproval).length}/${_tasks.length}',
                         style: TextStyle(fontSize: 12, color: Colors.grey.shade600, fontWeight: FontWeight.w600),
                       ),
                     ],

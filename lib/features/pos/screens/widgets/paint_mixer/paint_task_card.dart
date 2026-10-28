@@ -50,7 +50,7 @@ class PaintTaskCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '⏳ กำลังวิเคราะห์...',
+                    '⏳ กำลังส่งรูป...',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
@@ -161,96 +161,11 @@ class PaintTaskCard extends StatelessWidget {
   }
 
   Widget _buildPendingApprovalCard(BuildContext context) {
-    final d = task.resultData ?? {};
-    final name = d['name']?.toString() ?? '';
-    final newPrice = (d['retailPrice'] as num?)?.toDouble() ?? 0.0;
-    final oldPrice = (d['oldPrice'] as num?)?.toDouble();
-    final isNew = d['isNew'] == true;
-
     return Card(
-      elevation: 3,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      color: const Color(0xFFFFF3E0),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 3, color: Colors.orange),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isNew ? '✨ ขออนุมัติสร้างสินค้าใหม่' : '⚠️ ขออนุมัติปรับราคาขาย',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          color: Colors.orange.shade900,
-                        ),
-                      ),
-                      const Text(
-                        'ส่งคำขอไปยัง Telegram พี่ติแล้ว กำลังรอการอนุมัติ...',
-                        style: TextStyle(fontSize: 12, color: Colors.black87),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const Divider(height: 20),
-            _buildDetailRow('🎨 ชื่อสินค้า', name, isBold: true),
-            if (task.draftId != null) ...[
-              const SizedBox(height: 6),
-              _buildDetailRow('📑 รหัสอ้างอิง', task.draftId!, isMonospace: true),
-            ],
-            const SizedBox(height: 6),
-            if (oldPrice != null) ...[
-              _buildDetailRow('💵 ราคาเดิมใน POS', '฿${oldPrice.toStringAsFixed(2)}'),
-              const SizedBox(height: 6),
-              _buildDetailRow(
-                '📈 ราคาใหม่จากหน้าจอ',
-                '฿${newPrice.toStringAsFixed(2)}',
-                isBold: true,
-                valueColor: Colors.orange.shade900,
-              ),
-            ] else ...[
-              _buildDetailRow(
-                '💰 ราคาขายที่ตรวจพบ',
-                '฿${newPrice.toStringAsFixed(2)}',
-                isBold: true,
-                valueColor: Colors.orange.shade900,
-              ),
-            ],
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.orange.shade100,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.info_outline, color: Colors.orange.shade900, size: 18),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text(
-                      'เมื่อพี่ติกดยืนยันใน Telegram การ์ดนี้จะเปลี่ยนเป็นสีเขียวพร้อมขายให้อัตโนมัติค่ะ',
-                      style: TextStyle(fontSize: 12, color: Colors.black87),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+      child: ListTile(
+        leading: const Icon(Icons.check_circle, color: Colors.green),
+        title: const Text('ส่งรูปเข้าคิวเจนนี่แล้ว'),
+        subtitle: Text('ตรวจสูตรและตอบรับต่อใน Telegram\nเลขรายการ: ${task.draftId ?? "-"}'),
       ),
     );
   }
