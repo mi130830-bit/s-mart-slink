@@ -23,6 +23,7 @@ import 'package:s_link/features/pos/screens/price_check_screen.dart';
 import 'package:s_link/features/chat/screens/team_chat_screen.dart';
 import 'package:s_link/features/chat/providers/chat_provider.dart';
 import 'package:s_link/features/admin/screens/payment_sync_settings_screen.dart';
+import 'package:s_link/features/pos/screens/stock_audit/stock_audit_category_screen.dart';
 
 
 class MainDashboard extends StatelessWidget {
@@ -155,6 +156,18 @@ class MainDashboard extends StatelessWidget {
                       onTap: () =>
                           _navigateTo(context, const TeamChatScreen()),
                     ),
+
+                    // 2.2 ภารกิจตรวจนับสต็อก (Stock Audit Mission) - แสดงเฉพาะ admin, hr, requester
+                    if (isAdmin || isHr || isRequester)
+                      _buildMenuCard(
+                        context,
+                        title: 'ภารกิจตรวจนับสต็อก',
+                        subtitle: 'เช็คสต็อกตาย เคลียร์ก่อนตั้ง SME 📋',
+                        icon: Icons.checklist_rtl_rounded,
+                        color: Colors.teal.shade800,
+                        onTap: () =>
+                            _navigateTo(context, const StockAuditCategoryScreen()),
+                      ),
 
                     // 3. ซ้ายอันที่ 2: สแกนอัจฉริยะ AI (AI Hub) สำหรับ Admin/HR
                     if (isAdmin || isHr)

@@ -1,0 +1,25 @@
+{
+  "fields": {
+    "latest_version": {
+      "stringValue": "5.1.11"
+    },
+    "min_admin_build_number": {
+      "integerValue": "150"
+    },
+    "min_hr_version": {
+      "integerValue": "150"
+    },
+    "latest_build_number": {
+      "integerValue": "150"
+    },
+    "force_update_all": {
+      "booleanValue": false
+    },
+    "min_hr_build_number": {
+      "integerValue": "150"
+    },
+    "min_admin_version": {
+      "integerValue": "150"
+    }
+  }
+}

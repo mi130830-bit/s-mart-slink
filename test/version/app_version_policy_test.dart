@@ -3,6 +3,17 @@ import 'package:s_link/core/services/app_version_policy.dart';
 import 'package:s_link/features/auth/models/user_role.dart';
 
 void main() {
+  test('build 150 targets admin and HR without raising other roles', () {
+    final data = {'min_required_build_number': 148,
+      'latest_build_number': 150, 'force_update_all': false,
+      'min_admin_version': 150, 'min_hr_version': 150};
+    for (final role in UserRole.values) {
+      final target = role == UserRole.admin || role == UserRole.hr;
+      final minimum = AppVersionPolicy.minimumBuild(data, role);
+      expect(minimum, target ? 150 : 148);
+      expect(150 < minimum, false);
+    }
+  });
   test('global floor applies to every role even with older role settings', () {
     final data = {
       'min_required_build_number': 145,

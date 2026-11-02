@@ -9,6 +9,7 @@ import 'package:s_link/features/pos/screens/paint_mixer_screen.dart';
 import 'package:s_link/features/pos/screens/sales_order_history_screen.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
 import 'package:s_link/features/settings/screens/pos_config_screen.dart';
+import 'package:s_link/features/pos/screens/stock_audit/stock_audit_category_screen.dart';
 
 class ShopMenuScreen extends StatefulWidget {
   const ShopMenuScreen({super.key});
@@ -54,6 +55,9 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
   @override
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthenticationProvider>(context);
+    final user = authProvider.currentUser;
+    final roleName = user?.role.name.toLowerCase() ?? '';
+    final canAudit = roleName == 'admin' || roleName == 'hr' || roleName == 'requester';
     final isAdmin = authProvider.isUserAdmin;
     final moneyFmt = NumberFormat('#,##0.00');
 
@@ -186,6 +190,17 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                 color: Colors.deepPurple,
                 onTap: () => _navigateTo(context, const SalesOrderHistoryScreen()),
               ),
+              if (canAudit) ...[
+                const SizedBox(height: 20),
+                _buildMenuButton(
+                  context,
+                  title: 'ภารกิจตรวจนับสต็อก (SME Audit)',
+                  icon: Icons.checklist_rtl_rounded,
+                  color: Colors.teal.shade800,
+                  onTap: () =>
+                      _navigateTo(context, const StockAuditCategoryScreen()),
+                ),
+              ],
               if (isAdmin) ...[
                 const SizedBox(height: 20),
                 _buildMenuButton(
