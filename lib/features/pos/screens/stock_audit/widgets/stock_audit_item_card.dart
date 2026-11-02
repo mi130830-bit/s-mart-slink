@@ -299,7 +299,7 @@ class StockAuditItemCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
 
-                // 🟢 ปุ่ม "มีของจริง" (Enter Count)
+                // 🟢 ปุ่ม "มีของ (กดนับ)" / แสดงยอดจริงที่นับได้
                 Expanded(
                   flex: 3,
                   child: ElevatedButton(
@@ -309,23 +309,34 @@ class StockAuditItemCard extends StatelessWidget {
                           : Colors.teal.shade50,
                       foregroundColor: item.isCounted
                           ? Colors.white
-                          : Colors.teal.shade800,
+                          : Colors.teal.shade900,
                       elevation: item.isCounted ? 2 : 0,
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
-                        side: BorderSide(color: Colors.teal.shade300),
+                        side: BorderSide(
+                          color: item.isCounted
+                              ? Colors.teal.shade800
+                              : Colors.teal.shade400,
+                        ),
                       ),
                     ),
                     onPressed: onEditCount,
-                    child: const Row(
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.check, size: 16),
-                        SizedBox(width: 4),
+                        Icon(
+                          item.isCounted
+                              ? Icons.check_circle
+                              : Icons.dialpad_rounded,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 4),
                         Text(
-                          'มีของจริง',
-                          style: TextStyle(
+                          item.isCounted
+                              ? 'นับได้: ${item.actualStock ?? 0}'
+                              : 'มีของ (กดนับ)',
+                          style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
                           ),
