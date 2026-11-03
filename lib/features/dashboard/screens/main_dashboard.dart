@@ -24,6 +24,7 @@ import 'package:s_link/features/chat/screens/team_chat_screen.dart';
 import 'package:s_link/features/chat/providers/chat_provider.dart';
 import 'package:s_link/features/admin/screens/payment_sync_settings_screen.dart';
 import 'package:s_link/features/pos/screens/stock_audit/stock_audit_category_screen.dart';
+import '../widgets/payment_listener_status_banner.dart';
 
 
 class MainDashboard extends StatelessWidget {
@@ -100,6 +101,8 @@ class MainDashboard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // แถบแจ้งเตือนสถานะตัวดักจับเงินเข้า (เฉพาะ Admin)
+                if (isAdmin) const PaymentListenerStatusBanner(),
                 const Text(
                   'เมนูหลัก (Main Menu)',
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
@@ -287,7 +290,7 @@ class MainDashboard extends StatelessWidget {
                       _buildMenuCard(
                         context,
                         title: 'ดักจับยอดเงินเข้า',
-                        subtitle: 'มั่งมี/แม่มณี -> POS 🔔',
+                        subtitle: 'แจ้งเตือนเงินเข้า LINE -> POS 🔔',
                         icon: Icons.qr_code_scanner_rounded,
                         color: Colors.green.shade700,
                         onTap: () =>
