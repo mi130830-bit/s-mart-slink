@@ -201,7 +201,7 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                       _navigateTo(context, const StockAuditCategoryScreen()),
                 ),
               ],
-              if (isAdmin) ...[
+              if (canAudit) ...[
                 const SizedBox(height: 20),
                 _buildMenuButton(
                   context,

@@ -24,6 +24,7 @@ import 'package:s_link/features/chat/screens/team_chat_screen.dart';
 import 'package:s_link/features/chat/providers/chat_provider.dart';
 import 'package:s_link/features/admin/screens/payment_sync_settings_screen.dart';
 import 'package:s_link/features/pos/screens/stock_audit/stock_audit_category_screen.dart';
+import 'package:s_link/features/pos/screens/stock_check_screen.dart';
 import '../widgets/payment_listener_status_banner.dart';
 
 
@@ -170,6 +171,18 @@ class MainDashboard extends StatelessWidget {
                         color: Colors.teal.shade800,
                         onTap: () =>
                             _navigateTo(context, const StockAuditCategoryScreen()),
+                      ),
+
+                    // 2.3 เช็คสต๊อก (Stock Check) - สแกนและตรวจนับสต็อก สำหรับ Admin, HR และ Requester
+                    if (isAdmin || isHr || isRequester)
+                      _buildMenuCard(
+                        context,
+                        title: 'เช็คสต๊อก (Stock Check)',
+                        subtitle: 'สแกนบาร์โค้ด & ตรวจนับ 📦',
+                        icon: Icons.inventory,
+                        color: const Color(0xFF1E88E5),
+                        onTap: () =>
+                            _navigateTo(context, const StockCheckScreen()),
                       ),
 
                     // 3. ซ้ายอันที่ 2: สแกนอัจฉริยะ AI (AI Hub) สำหรับ Admin/HR
