@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -39,10 +41,12 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
 
   bool _isLoading = false;
   Timer? _searchDebounce;
+  static const String _draftPrefsKey = 'slink_stock_check_draft_v1';
 
   @override
   void initState() {
     super.initState();
+    _loadDraft();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _focusNode.requestFocus();
     });
@@ -54,6 +58,160 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
     _searchController.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadDraft() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final draftJson = prefs.getString(_draftPrefsKey);
+      if (draftJson == null || draftJson.isEmpty) return;
+
+      final dynamic decoded = jsonDecode(draftJson);
+      if (decoded is! Map<String, dynamic>) return;
+
+      final List<dynamic>? rawProducts = decoded['products'];
+      final Map<String, dynamic>? rawCounts = decoded['counts'];
+
+      if (rawProducts != null && rawProducts.isNotEmpty) {
+        final List<PosProduct> restoredProducts = [];
+        final Map<int, double> restoredCounts = {};
+
+        for (var p in rawProducts) {
+          if (p is Map<String, dynamic>) {
+            restoredProducts.add(PosProduct.fromMap(p));
+          }
+        }
+
+        if (rawCounts != null) {
+          for (var entry in rawCounts.entries) {
+            final pid = int.tryParse(entry.key);
+            final count = (entry.value as num?)?.toDouble();
+            if (pid != null && count != null) {
+              restoredCounts[pid] = count;
+            }
+          }
+        }
+
+        if (mounted && restoredProducts.isNotEmpty) {
+          setState(() {
+            _scannedProducts.clear();
+            _scannedProducts.addAll(restoredProducts);
+            _countedStock.clear();
+            _countedStock.addAll(restoredCounts);
+          });
+
+          SnackbarUtils.showLeft(
+            context,
+            '📦 กู้คืนรายการตรวจนับที่ค้างไว้ (${restoredProducts.length} รายการ)',
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error loading stock check draft: $e');
+    }
+  }
+
+  Future<void> _saveDraft() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_scannedProducts.isEmpty) {
+        await prefs.remove(_draftPrefsKey);
+        return;
+      }
+      final data = {
+        'products': _scannedProducts.map((p) => p.toMap()).toList(),
+        'counts': _countedStock.map((k, v) => MapEntry(k.toString(), v)),
+        'updatedAt': DateTime.now().toIso8601String(),
+      };
+      await prefs.setString(_draftPrefsKey, jsonEncode(data));
+    } catch (e) {
+      debugPrint('⚠️ Error saving stock check draft: $e');
+    }
+  }
+
+  Future<void> _clearDraft() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_draftPrefsKey);
+    } catch (e) {
+      debugPrint('⚠️ Error clearing stock check draft: $e');
+    }
+  }
+
+  Future<bool> _confirmExit() async {
+    if (_scannedProducts.isEmpty) return true;
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.inventory_2_outlined, color: Colors.orange),
+            SizedBox(width: 8),
+            Text('มีรายการนับค้างอยู่',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: Text(
+          'มีรายการสินค้าที่นับค้างไว้ ${_scannedProducts.length} รายการ\n'
+          'ระบบได้บันทึกเป็นแบบร่างไว้ในเครื่องเรียบร้อยแล้ว\n'
+          'คุณสามารถกลับมาตรวจนับต่อได้ตลอดเวลา\n\n'
+          'ต้องการออกจากหน้านี้หรือไม่?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('ตรวจนับต่อ'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.orange.shade700,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('ออกจากหน้านี้'),
+          ),
+        ],
+      ),
+    );
+    return shouldExit == true;
+  }
+
+  Future<void> _confirmClearAll() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('ล้างรายการตรวจนับทั้งหมด?'),
+        content: Text(
+          'ต้องการล้างรายการตรวจนับทั้งหมด ${_scannedProducts.length} รายการใช่หรือไม่?\n'
+          '(แบบร่างที่บันทึกไว้จะถูกลบทันที)',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('ยกเลิก'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('ล้างทั้งหมด'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await _clearDraft();
+      setState(() {
+        _countedStock.clear();
+        _scannedProducts.clear();
+      });
+      if (mounted) {
+        SnackbarUtils.showLeft(context, '🧹 ล้างรายการตรวจนับเรียบร้อย');
+      }
+    }
   }
 
   void _onSearchChanged(String query) {
@@ -176,12 +334,14 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
       _scannedProducts.removeWhere((p) => p.id == product.id);
       _scannedProducts.insert(0, product);
     });
+    _saveDraft();
   }
 
   void _updateCount(int productId, double newCount) {
     setState(() {
       _countedStock[productId] = newCount < 0 ? 0 : newCount;
     });
+    _saveDraft();
   }
 
   void _removeProduct(int productId) {
@@ -189,6 +349,7 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
       _countedStock.remove(productId);
       _scannedProducts.removeWhere((p) => p.id == productId);
     });
+    _saveDraft();
   }
 
   Future<void> _pickAndUploadProductImage(PosProduct p, int index) async {
@@ -406,6 +567,7 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
           context,
           '✅ บันทึกสต๊อกเรียบร้อย ($successCount รายการ)',
         );
+        await _clearDraft();
         setState(() {
           _countedStock.clear();
           _scannedProducts.clear();
@@ -520,24 +682,52 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('เช็คสต๊อก (Stock Check)'),
-        backgroundColor: Colors.orange,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.download_for_offline),
-            tooltip: 'ดึงข้อมูลจากรายงาน',
-            onPressed: _handleImportFromLogs,
+    return PopScope(
+      canPop: _scannedProducts.isEmpty,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
+        final shouldExit = await _confirmExit();
+        if (shouldExit && mounted) {
+          navigator.pop();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_scannedProducts.isEmpty
+              ? 'เช็คสต๊อก (Stock Check)'
+              : 'เช็คสต๊อก (${_scannedProducts.length})'),
+          backgroundColor: Colors.orange,
+          foregroundColor: Colors.white,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () async {
+              final navigator = Navigator.of(context);
+              final shouldExit = await _confirmExit();
+              if (shouldExit && mounted) {
+                navigator.pop();
+              }
+            },
           ),
-          IconButton(
-            icon: const Icon(Icons.save),
-            onPressed: _countedStock.isEmpty ? null : _saveAdjustments,
-          ),
-        ],
-      ),
-      body: Column(
+          actions: [
+            if (_scannedProducts.isNotEmpty)
+              IconButton(
+                icon: const Icon(Icons.delete_sweep_outlined),
+                tooltip: 'ล้างรายการทั้งหมด',
+                onPressed: _confirmClearAll,
+              ),
+            IconButton(
+              icon: const Icon(Icons.download_for_offline),
+              tooltip: 'ดึงข้อมูลจากรายงาน',
+              onPressed: _handleImportFromLogs,
+            ),
+            IconButton(
+              icon: const Icon(Icons.save),
+              onPressed: _countedStock.isEmpty ? null : _saveAdjustments,
+            ),
+          ],
+        ),
+        body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.all(8.0),
@@ -630,6 +820,7 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
           ),
         ],
       ),
-    );
-  }
+    ),
+  );
+}
 }

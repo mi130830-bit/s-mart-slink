@@ -6,7 +6,7 @@ class PosProduct {
   final double stockQuantity;
   final String? imageUrl;
   final String categoryId; // Keep as string for display compatibility
-  final int categoryIdInt;  // Numeric category ID for filtering
+  final int categoryIdInt; // Numeric category ID for filtering
   final bool isWarehouseItem; // สินค้าส่ง (ต้องเบิกจากหลังร้าน/โกดัง)
 
   PosProduct({
@@ -22,7 +22,8 @@ class PosProduct {
   });
 
   factory PosProduct.fromMap(Map<String, dynamic> map) {
-    final catRaw = map['categoryId'] ?? map['category_id'] ?? map['productType'] ?? '0';
+    final catRaw =
+        map['categoryId'] ?? map['category_id'] ?? map['productType'] ?? '0';
     return PosProduct(
       id: int.tryParse(map['id'].toString()) ?? 0,
       barcode: map['barcode']?.toString() ?? '',
@@ -39,4 +40,23 @@ class PosProduct {
           map['isWarehouseItem']?.toString() == '1',
     );
   }
+
+  factory PosProduct.fromJson(Map<String, dynamic> json) =>
+      PosProduct.fromMap(json);
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'barcode': barcode,
+      'name': name,
+      'retailPrice': retailPrice,
+      'stockQuantity': stockQuantity,
+      'imageUrl': imageUrl,
+      'categoryId': categoryId,
+      'categoryIdInt': categoryIdInt,
+      'isWarehouseItem': isWarehouseItem,
+    };
+  }
+
+  Map<String, dynamic> toJson() => toMap();
 }
