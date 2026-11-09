@@ -1,20 +1,32 @@
 import '../../features/auth/models/user_role.dart';
 
-/// A global floor applies to every role. A force flag targets a release,
-/// never forces the already-current release to update itself again.
+/// กำหนดนโยบายการตรวจสอบเวอร์ชันและบังคับอัปเดต (Force Update Policy)
+/// บังคับอัปเดตเฉพาะ 3 บทบาท: ADMIN, HR, และ REQUESTER เท่านั้น
+/// บทบาทอื่น (เช่น DRIVER, GAS_STATION) จะไม่ถูกบังคับอัปเดต เพื่อความคล่องตัวในการปฏิบัติงาน
 class AppVersionPolicy {
+  /// ตรวจสอบว่าบทบาทนี้ต้องถูกบังคับอัปเดตหรือไม่
+  static bool shouldEnforceUpdate(UserRole? role) {
+    if (role == null) return false;
+    return role == UserRole.admin ||
+        role == UserRole.hr ||
+        role == UserRole.requester;
+  }
+
   static int? parseBuild(dynamic value) {
     final parsed = value is int ? value : int.tryParse(value?.toString() ?? '');
     return parsed != null && parsed > 0 ? parsed : null;
   }
 
   static int minimumBuild(Map<String, dynamic> data, UserRole? role) {
+    // 🚚 หากไม่ใช่ Admin, HR หรือ Requester (เช่น Driver, Gas Station) -> ไม่บังคับอัปเดต (คืนค่า 0)
+    if (!shouldEnforceUpdate(role)) {
+      return 0;
+    }
+
     final global = parseBuild(data['min_required_build_number']) ?? 140;
     final key = switch (role) {
-      UserRole.driver => 'driver',
       UserRole.requester => 'requester',
       UserRole.admin => 'admin',
-      UserRole.gasStation => 'gas_station',
       UserRole.hr => 'hr',
       _ => null,
     };

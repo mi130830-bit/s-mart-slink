@@ -44,12 +44,13 @@ class VersionCheckService {
       }
 
       final minBuild = AppVersionPolicy.minimumBuild(data, role);
+      final bool isEnforcedRole = AppVersionPolicy.shouldEnforceUpdate(role);
 
       final String androidUrl = data['play_store_url']?.toString() ?? '';
-      final bool isBelowMin = currentBuild < minBuild;
+      final bool isBelowMin = isEnforcedRole && (currentBuild < minBuild);
 
       debugPrint(
-          '🔍 [VersionCheck] Role: ${role?.name}, Current Build: $currentBuild, Required Min: $minBuild, IsBelowMin: $isBelowMin');
+          '🔍 [VersionCheck] Role: ${role?.name}, Current Build: $currentBuild, Required Min: $minBuild, IsEnforcedRole: $isEnforcedRole, IsBelowMin: $isBelowMin');
 
       // 4. การจัดการอัปเดตผ่าน Google Play InAppUpdate บน Android
       if (!kDebugMode && Platform.isAndroid) {
