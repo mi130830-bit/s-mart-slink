@@ -42,12 +42,12 @@ extension PosApiStockAuditExtension on PosApiService {
     }
   }
 
-  /// 3. ดึงรายการสินค้าในหมวดหมู่
-  Future<List<StockAuditItem>> getStockAuditItems({
+  /// 3. ดึงรายการสินค้าในหมวดหมู่แบบแบ่งหน้า (Pagination)
+  Future<StockAuditItemsPage> getStockAuditItemsPage({
     String? category,
     String status = 'ALL',
     String search = '',
-    int limit = 100,
+    int limit = 50,
     int offset = 0,
     String batch = '2026_TRANSITION_SME',
   }) async {
@@ -72,16 +72,48 @@ extension PosApiStockAuditExtension on PosApiService {
       );
 
       if (response == null || response is! Map<String, dynamic>) {
-        return [];
+        return StockAuditItemsPage.empty(limit: limit);
       }
       final list = response['items'] as List<dynamic>? ?? [];
-      return list
+      final items = list
           .map((e) => StockAuditItem.fromJson(e as Map<String, dynamic>))
           .toList();
+      final total =
+          int.tryParse(response['total']?.toString() ?? '') ?? items.length;
+      final respLimit =
+          int.tryParse(response['limit']?.toString() ?? '') ?? limit;
+      final respOffset =
+          int.tryParse(response['offset']?.toString() ?? '') ?? offset;
+      return StockAuditItemsPage(
+        total: total,
+        limit: respLimit,
+        offset: respOffset,
+        items: items,
+      );
     } catch (e) {
-      debugPrint('❌ [getStockAuditItems] Error: $e');
-      return [];
+      debugPrint('❌ [getStockAuditItemsPage] Error: $e');
+      return StockAuditItemsPage.empty(limit: limit);
     }
+  }
+
+  /// 3b. ดึงรายการสินค้าในหมวดหมู่ (Backward-compatible wrapper)
+  Future<List<StockAuditItem>> getStockAuditItems({
+    String? category,
+    String status = 'ALL',
+    String search = '',
+    int limit = 100,
+    int offset = 0,
+    String batch = '2026_TRANSITION_SME',
+  }) async {
+    final page = await getStockAuditItemsPage(
+      category: category,
+      status: status,
+      search: search,
+      limit: limit,
+      offset: offset,
+      batch: batch,
+    );
+    return page.items;
   }
 
   /// 4. บันทึกผลตรวจนับรายชิ้น (Auto-Save)

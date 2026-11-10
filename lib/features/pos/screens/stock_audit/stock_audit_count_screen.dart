@@ -26,13 +26,22 @@ class StockAuditCountScreen extends StatefulWidget {
 }
 
 class _StockAuditCountScreenState extends State<StockAuditCountScreen> {
+  static const int _pageSize = 50;
+
   final _apiService = PosApiService();
   final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
 
   List<StockAuditItem> _items = [];
   bool _isLoading = false;
   String _selectedFilter = 'ALL'; // ALL, PENDING, CHECKED
   String _searchQuery = '';
+  int _currentPage = 0;
+  int _totalItems = 0;
+  int _requestSeq = 0;
+
+  int get _totalPages =>
+      _totalItems <= 0 ? 1 : ((_totalItems + _pageSize - 1) ~/ _pageSize);
 
   @override
   void initState() {
@@ -43,29 +52,90 @@ class _StockAuditCountScreenState extends State<StockAuditCountScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadItems() async {
+  Future<void> _loadItems({bool scrollToTop = false}) async {
+    final seq = ++_requestSeq;
     setState(() => _isLoading = true);
     try {
-      final items = await _apiService.getStockAuditItems(
+      final page = await _apiService.getStockAuditItemsPage(
         category: widget.categoryName,
         status: _selectedFilter,
         search: _searchQuery,
-        limit: 200,
+        limit: _pageSize,
+        offset: _currentPage * _pageSize,
       );
-      if (mounted) {
-        setState(() {
-          _items = items;
-          _isLoading = false;
-        });
+      if (!mounted || seq != _requestSeq) return;
+
+      // Clamp back to last valid page if current offset exceeded narrowed total
+      if (page.items.isEmpty && page.total > 0 && _currentPage > 0) {
+        _currentPage = (page.total - 1) ~/ _pageSize;
+        await _loadItems(scrollToTop: scrollToTop);
+        return;
+      }
+
+      setState(() {
+        _items = page.items;
+        _totalItems = page.total;
+        _isLoading = false;
+      });
+
+      if (scrollToTop && _scrollController.hasClients) {
+        _scrollController.jumpTo(0);
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && seq == _requestSeq) {
         setState(() => _isLoading = false);
         SnackbarUtils.showLeft(context, 'โหลดข้อมูลไม่สำเร็จ: $e', isError: true);
       }
+    }
+  }
+
+  void _goToPage(int targetPage) {
+    final clamped = targetPage.clamp(0, _totalPages - 1);
+    if (clamped == _currentPage || _isLoading) return;
+    setState(() => _currentPage = clamped);
+    _loadItems(scrollToTop: true);
+  }
+
+  Future<void> _showPageJumpDialog() async {
+    if (_totalPages <= 1) return;
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('เลือกหน้าที่ต้องการ (1 - $_totalPages)'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: List.generate(_totalPages, (idx) {
+              final isCurrent = idx == _currentPage;
+              return ChoiceChip(
+                label: Text('หน้า ${idx + 1}'),
+                selected: isCurrent,
+                selectedColor: Colors.teal.shade700,
+                labelStyle: TextStyle(
+                  color: isCurrent ? Colors.white : Colors.black87,
+                  fontWeight: FontWeight.bold,
+                ),
+                onSelected: (_) => Navigator.pop(ctx, idx),
+              );
+            }),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('ปิด'),
+          ),
+        ],
+      ),
+    );
+    if (selected != null) {
+      _goToPage(selected);
     }
   }
 
@@ -284,14 +354,22 @@ class _StockAuditCountScreenState extends State<StockAuditCountScreen> {
     );
     if (code != null && code.isNotEmpty) {
       _searchController.text = code;
-      setState(() => _searchQuery = code);
-      _loadItems();
+      setState(() {
+        _searchQuery = code;
+        _currentPage = 0;
+      });
+      _loadItems(scrollToTop: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final checkedCount = _items.where((i) => !i.isPending).length;
+    final startIdx = _totalItems == 0 ? 0 : (_currentPage * _pageSize) + 1;
+    final endIdx = (_currentPage * _pageSize) + _items.length;
+    final subtitleText = _totalItems > 0
+        ? 'หน้า ${_currentPage + 1}/$_totalPages ($startIdx-$endIdx จาก $_totalItems รายการ)'
+        : 'ตรวจแล้ว $checkedCount / ${_items.length} รายการ';
 
     return Scaffold(
       appBar: AppBar(
@@ -303,7 +381,7 @@ class _StockAuditCountScreenState extends State<StockAuditCountScreen> {
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             Text(
-              'ตรวจแล้ว $checkedCount / ${_items.length} รายการ',
+              subtitleText,
               style: const TextStyle(fontSize: 12, color: Colors.white70),
             ),
           ],
@@ -341,8 +419,11 @@ class _StockAuditCountScreenState extends State<StockAuditCountScreen> {
                             icon: const Icon(Icons.clear, size: 18),
                             onPressed: () {
                               _searchController.clear();
-                              setState(() => _searchQuery = '');
-                              _loadItems();
+                              setState(() {
+                                _searchQuery = '';
+                                _currentPage = 0;
+                              });
+                              _loadItems(scrollToTop: true);
                             },
                           )
                         : null,
@@ -355,8 +436,11 @@ class _StockAuditCountScreenState extends State<StockAuditCountScreen> {
                     fillColor: Colors.grey.shade50,
                   ),
                   onSubmitted: (val) {
-                    setState(() => _searchQuery = val.trim());
-                    _loadItems();
+                    setState(() {
+                      _searchQuery = val.trim();
+                      _currentPage = 0;
+                    });
+                    _loadItems(scrollToTop: true);
                   },
                 ),
                 const SizedBox(height: 8),
@@ -398,6 +482,7 @@ class _StockAuditCountScreenState extends State<StockAuditCountScreen> {
                     : RefreshIndicator(
                         onRefresh: _loadItems,
                         child: ListView.builder(
+                          controller: _scrollController,
                           padding: const EdgeInsets.only(top: 8, bottom: 24),
                           itemCount: _items.length,
                           itemBuilder: (ctx, idx) {
@@ -413,6 +498,63 @@ class _StockAuditCountScreenState extends State<StockAuditCountScreen> {
                         ),
                       ),
           ),
+
+          // ── Pagination Bar (หน้าละ 50 รายการ) ───────────────────────────
+          if (_totalItems > 0)
+            SafeArea(
+              top: false,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: Colors.grey.shade300)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: (!_isLoading && _currentPage > 0)
+                          ? () => _goToPage(_currentPage - 1)
+                          : null,
+                      icon: const Icon(Icons.chevron_left, size: 18),
+                      label: const Text('ก่อนหน้า'),
+                    ),
+                    InkWell(
+                      onTap: _totalPages > 1 ? _showPageJumpDialog : null,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.teal.shade50,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: Colors.teal.shade200),
+                        ),
+                        child: Text(
+                          'หน้า ${_currentPage + 1} / $_totalPages ($startIdx-$endIdx จาก $_totalItems)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.teal.shade900,
+                          ),
+                        ),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed:
+                          (!_isLoading && _currentPage < _totalPages - 1)
+                              ? () => _goToPage(_currentPage + 1)
+                              : null,
+                      icon: const Icon(Icons.chevron_right, size: 18),
+                      label: const Text('ถัดไป'),
+                      iconAlignment: IconAlignment.end,
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -431,8 +573,11 @@ class _StockAuditCountScreenState extends State<StockAuditCountScreen> {
       ),
       onSelected: (selected) {
         if (selected) {
-          setState(() => _selectedFilter = value);
-          _loadItems();
+          setState(() {
+            _selectedFilter = value;
+            _currentPage = 0;
+          });
+          _loadItems(scrollToTop: true);
         }
       },
     );

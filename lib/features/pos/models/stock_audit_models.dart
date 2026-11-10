@@ -182,3 +182,27 @@ class StockAuditItem {
   bool get isCounted => auditStatus == 'COUNTED';
   bool get isDamaged => auditStatus == 'DAMAGED';
 }
+
+/// ผลลัพธ์รายการตรวจนับสต็อกแบบแบ่งหน้า (Pagination)
+class StockAuditItemsPage {
+  final int total;
+  final int limit;
+  final int offset;
+  final List<StockAuditItem> items;
+
+  const StockAuditItemsPage({
+    required this.total,
+    required this.limit,
+    required this.offset,
+    required this.items,
+  });
+
+  factory StockAuditItemsPage.empty({int limit = 50}) {
+    return StockAuditItemsPage(
+      total: 0,
+      limit: limit,
+      offset: 0,
+      items: const [],
+    );
+  }
+}
