@@ -121,9 +121,15 @@ class _WarehousePriceScreenState extends State<WarehousePriceScreen> {
       if (ranked.isEmpty) {
         setState(() => _searchError = 'ไม่พบสินค้า "$q"');
       } else {
+        final exactMatches =
+            ranked.where((p) => p.matchesBarcode(q)).toList();
         setState(() {
           _searchResults = ranked;
-          if (ranked.length == 1) _selectedProduct = ranked.first;
+          if (exactMatches.isNotEmpty) {
+            _selectedProduct = exactMatches.first;
+          } else if (ranked.length == 1) {
+            _selectedProduct = ranked.first;
+          }
         });
       }
     } catch (e) {
@@ -561,16 +567,8 @@ class _WarehousePriceScreenState extends State<WarehousePriceScreen> {
                                 onPressed: () async {
                                   final newPrice = await EditPriceDialog.show(context, p);
                                   if (newPrice != null && mounted) {
-                                    final updated = PosProduct(
-                                      id: p.id,
-                                      barcode: p.barcode,
-                                      name: p.name,
+                                    final updated = p.copyWith(
                                       retailPrice: newPrice,
-                                      stockQuantity: p.stockQuantity,
-                                      imageUrl: p.imageUrl,
-                                      categoryId: p.categoryId,
-                                      categoryIdInt: p.categoryIdInt,
-                                      isWarehouseItem: p.isWarehouseItem,
                                     );
                                     setState(() {
                                       _selectedProduct = updated;
@@ -598,16 +596,8 @@ class _WarehousePriceScreenState extends State<WarehousePriceScreen> {
                                 onPressed: () async {
                                   final newStock = await QuickStockAdjustDialog.show(context, p);
                                   if (newStock != null && mounted) {
-                                    final updated = PosProduct(
-                                      id: p.id,
-                                      barcode: p.barcode,
-                                      name: p.name,
-                                      retailPrice: p.retailPrice,
+                                    final updated = p.copyWith(
                                       stockQuantity: newStock,
-                                      imageUrl: p.imageUrl,
-                                      categoryId: p.categoryId,
-                                      categoryIdInt: p.categoryIdInt,
-                                      isWarehouseItem: p.isWarehouseItem,
                                     );
                                     setState(() {
                                       _selectedProduct = updated;

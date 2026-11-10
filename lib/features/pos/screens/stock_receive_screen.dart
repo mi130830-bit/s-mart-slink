@@ -62,7 +62,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
     try {
       final results = await _repo.getAllProducts(searchTerm: text);
       final exact = results.where((product) =>
-          product.barcode == text || product.barcode.endsWith(text));
+          product.matchesBarcode(text) || product.barcode.endsWith(text));
       if (exact.isNotEmpty) {
         _addProduct(exact.first);
       } else if (results.isEmpty) {

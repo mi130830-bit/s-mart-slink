@@ -93,9 +93,13 @@ class _PriceCheckScreenState extends State<PriceCheckScreen> {
           _errorMessage = null;
         });
       } else {
+        final exactMatches = !isAutoSearch
+            ? results.where((p) => p.matchesBarcode(query)).toList()
+            : <PosProduct>[];
         setState(() {
           _products = results;
-          _selectedProduct = null;
+          _selectedProduct =
+              exactMatches.isNotEmpty ? exactMatches.first : null;
           _errorMessage = null;
         });
       }
@@ -372,6 +376,23 @@ class _PriceCheckScreenState extends State<PriceCheckScreen> {
                       ),
                     ],
                   ),
+                  if (product.extraBarcodes.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.amber.shade300),
+                      ),
+                      child: Text(
+                        'รหัสรอง/รหัสเดิม: ${product.extraBarcodes.map((e) => e.barcode).join(", ")}',
+                        style: TextStyle(
+                            fontSize: 12, color: Colors.amber.shade900),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 24),
 
                   // Price Label & Big Number
@@ -429,16 +450,8 @@ class _PriceCheckScreenState extends State<PriceCheckScreen> {
                                     final newPrice = await EditPriceDialog.show(context, product);
                                     if (newPrice != null && mounted) {
                                       setState(() {
-                                        _selectedProduct = PosProduct(
-                                          id: product.id,
-                                          barcode: product.barcode,
-                                          name: product.name,
+                                        _selectedProduct = product.copyWith(
                                           retailPrice: newPrice,
-                                          stockQuantity: product.stockQuantity,
-                                          imageUrl: product.imageUrl,
-                                          categoryId: product.categoryId,
-                                          categoryIdInt: product.categoryIdInt,
-                                          isWarehouseItem: product.isWarehouseItem,
                                         );
                                       });
                                     }
@@ -461,16 +474,8 @@ class _PriceCheckScreenState extends State<PriceCheckScreen> {
                                     final newStock = await QuickStockAdjustDialog.show(context, product);
                                     if (newStock != null && mounted) {
                                       setState(() {
-                                        _selectedProduct = PosProduct(
-                                          id: product.id,
-                                          barcode: product.barcode,
-                                          name: product.name,
-                                          retailPrice: product.retailPrice,
+                                        _selectedProduct = product.copyWith(
                                           stockQuantity: newStock,
-                                          imageUrl: product.imageUrl,
-                                          categoryId: product.categoryId,
-                                          categoryIdInt: product.categoryIdInt,
-                                          isWarehouseItem: product.isWarehouseItem,
                                         );
                                       });
                                     }

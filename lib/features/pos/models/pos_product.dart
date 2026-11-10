@@ -1,3 +1,35 @@
+import 'package:s_link/utils/barcode_utils.dart';
+
+class PosProductBarcode {
+  final String barcode;
+  final String unitName;
+  final double price;
+  final double quantity;
+
+  const PosProductBarcode({
+    required this.barcode,
+    this.unitName = '',
+    this.price = 0.0,
+    this.quantity = 1.0,
+  });
+
+  factory PosProductBarcode.fromMap(Map<String, dynamic> map) {
+    return PosProductBarcode(
+      barcode: map['barcode']?.toString().trim() ?? '',
+      unitName: map['unitName']?.toString() ?? '',
+      price: double.tryParse(map['price']?.toString() ?? '0') ?? 0.0,
+      quantity: double.tryParse(map['quantity']?.toString() ?? '1') ?? 1.0,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'barcode': barcode,
+        'unitName': unitName,
+        'price': price,
+        'quantity': quantity,
+      };
+}
+
 class PosProduct {
   final int id;
   final String barcode;
@@ -8,6 +40,8 @@ class PosProduct {
   final String categoryId; // Keep as string for display compatibility
   final int categoryIdInt; // Numeric category ID for filtering
   final bool isWarehouseItem; // สินค้าส่ง (ต้องเบิกจากหลังร้าน/โกดัง)
+  final List<PosProductBarcode> extraBarcodes;
+  final String? matchedBarcode;
 
   PosProduct({
     required this.id,
@@ -19,11 +53,62 @@ class PosProduct {
     this.categoryId = '0',
     this.categoryIdInt = 0,
     this.isWarehouseItem = false,
+    this.extraBarcodes = const [],
+    this.matchedBarcode,
   });
+
+  /// Returns true if [rawCode] matches the primary barcode or any extra/legacy
+  /// barcode registered in `product_barcode` (with Thai-keyboard scan fix).
+  bool matchesBarcode(String rawCode) {
+    final normalized = SLinkBarcodeUtils.normalizeBarcodeCandidate(rawCode);
+    if (normalized.isEmpty) return false;
+    if (barcode.trim() == normalized) return true;
+    for (final extra in extraBarcodes) {
+      if (extra.barcode.trim() == normalized) return true;
+    }
+    return false;
+  }
+
+  PosProduct copyWith({
+    int? id,
+    String? barcode,
+    String? name,
+    double? retailPrice,
+    double? stockQuantity,
+    String? imageUrl,
+    String? categoryId,
+    int? categoryIdInt,
+    bool? isWarehouseItem,
+    List<PosProductBarcode>? extraBarcodes,
+    String? matchedBarcode,
+  }) {
+    return PosProduct(
+      id: id ?? this.id,
+      barcode: barcode ?? this.barcode,
+      name: name ?? this.name,
+      retailPrice: retailPrice ?? this.retailPrice,
+      stockQuantity: stockQuantity ?? this.stockQuantity,
+      imageUrl: imageUrl ?? this.imageUrl,
+      categoryId: categoryId ?? this.categoryId,
+      categoryIdInt: categoryIdInt ?? this.categoryIdInt,
+      isWarehouseItem: isWarehouseItem ?? this.isWarehouseItem,
+      extraBarcodes: extraBarcodes ?? this.extraBarcodes,
+      matchedBarcode: matchedBarcode ?? this.matchedBarcode,
+    );
+  }
 
   factory PosProduct.fromMap(Map<String, dynamic> map) {
     final catRaw =
         map['categoryId'] ?? map['category_id'] ?? map['productType'] ?? '0';
+    final rawExtras = map['extraBarcodes'];
+    final extras = rawExtras is List
+        ? rawExtras
+            .whereType<Map>()
+            .map((e) => PosProductBarcode.fromMap(Map<String, dynamic>.from(e)))
+            .where((e) => e.barcode.isNotEmpty)
+            .toList()
+        : const <PosProductBarcode>[];
+
     return PosProduct(
       id: int.tryParse(map['id'].toString()) ?? 0,
       barcode: map['barcode']?.toString() ?? '',
@@ -38,6 +123,8 @@ class PosProduct {
       categoryIdInt: int.tryParse(catRaw.toString()) ?? 0,
       isWarehouseItem: map['isWarehouseItem'] == true ||
           map['isWarehouseItem']?.toString() == '1',
+      extraBarcodes: extras,
+      matchedBarcode: map['matchedBarcode']?.toString(),
     );
   }
 
@@ -55,6 +142,9 @@ class PosProduct {
       'categoryId': categoryId,
       'categoryIdInt': categoryIdInt,
       'isWarehouseItem': isWarehouseItem,
+      if (extraBarcodes.isNotEmpty)
+        'extraBarcodes': extraBarcodes.map((e) => e.toMap()).toList(),
+      if (matchedBarcode != null) 'matchedBarcode': matchedBarcode,
     };
   }
 

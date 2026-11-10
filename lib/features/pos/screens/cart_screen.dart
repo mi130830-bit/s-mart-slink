@@ -73,10 +73,10 @@ class _CartScreenState extends State<CartScreen> {
           _isSearching = false;
         });
       } else {
-        // หากส่งมาจากการกด Enter / สแกนบาร์โค้ด และพบบาร์โค้ดตรงเป๊ะ
+        // หากส่งมาจากการกด Enter / สแกนบาร์โค้ด และพบบาร์โค้ดตรงเป๊ะ (รวมรหัสเดิม/รหัสรอง)
         if (!isAuto) {
           final exactMatches =
-              results.where((p) => p.barcode.trim() == query).toList();
+              results.where((p) => p.matchesBarcode(query)).toList();
           if (exactMatches.isNotEmpty) {
             final exact = exactMatches.first;
             context.read<CartProvider>().addItem(exact);

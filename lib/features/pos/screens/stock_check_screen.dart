@@ -251,7 +251,7 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
     // 1. ถ้ามี suggestions อยู่แล้ว ให้ตรวจสอบก่อน
     if (_suggestions.isNotEmpty) {
       final exact = _suggestions.where(
-          (p) => p.barcode == text || p.barcode.endsWith(text));
+          (p) => p.matchesBarcode(text) || p.barcode.endsWith(text));
       if (exact.isNotEmpty) {
         _selectSuggestion(exact.first);
         return;
@@ -275,7 +275,7 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
 
       if (results.isNotEmpty) {
         final exact = results.where(
-            (p) => p.barcode == text || p.barcode.endsWith(text));
+            (p) => p.matchesBarcode(text) || p.barcode.endsWith(text));
 
         if (exact.isNotEmpty) {
           _searchController.clear();
