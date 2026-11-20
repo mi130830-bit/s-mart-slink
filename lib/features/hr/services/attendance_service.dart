@@ -11,6 +11,12 @@ class AttendanceService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final IsarService _isarService = IsarService();
   final PosApiService _apiService = PosApiService();
+  final Map<String, Map<String, dynamic>?> _todayLeaveCache = {};
+
+  Map<String, dynamic>? getCachedTodayLeave(String userId) {
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    return _todayLeaveCache[_getSyncId(userId, today)];
+  }
 
   // --- Store Config Cache (Keep Firestore for config if needed, or change to API) ---
   // If config is still in Firestore, keep this as is.
@@ -144,18 +150,21 @@ class AttendanceService {
     });
   }
 
-  Future<void> fetchTodayLogFromServer(String userId) async {
+  Future<Map<String, dynamic>?> fetchTodayLogFromServer(String userId) async {
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final syncId = _getSyncId(userId, today);
     try {
       await syncUnsyncedLogs(userId: userId);
-      final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
       final response = await _apiService
           .getRaw('/hr/attendance/today?user_id=$userId&date=$today');
 
       if (response != null &&
           response is Map<String, dynamic> &&
           response['id'] != null) {
+        final rawLeave = response['today_leave'];
+        _todayLeaveCache[syncId] =
+            rawLeave is Map ? Map<String, dynamic>.from(rawLeave) : null;
         // We got data from server, let's update local Isar
-        final syncId = _getSyncId(userId, today);
         final isar = await _isarService.db;
 
         await isar.writeTxn(() async {
@@ -209,10 +218,10 @@ class AttendanceService {
         });
       } else if (response == null ||
           (response is Map<String, dynamic> && response['id'] == null)) {
+        _todayLeaveCache[syncId] = null;
         // A successful server response with no record is authoritative. Clear
         // only a previously synced cache entry; an unsynced entry may still
         // contain an offline attendance action that has not reached POS yet.
-        final syncId = _getSyncId(userId, today);
         final isar = await _isarService.db;
         await isar.writeTxn(() async {
           final isarLog = await isar.attendanceLogIsars
@@ -227,6 +236,7 @@ class AttendanceService {
     } catch (e) {
       log('AttendanceService: Failed to fetch today log from server: $e');
     }
+    return _todayLeaveCache[syncId];
   }
 
   Future<void> _saveAndSync(

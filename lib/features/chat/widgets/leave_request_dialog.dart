@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:s_link/features/auth/providers/auth_provider.dart';
 import 'package:s_link/features/chat/providers/chat_provider.dart';
+import 'package:s_link/features/hr/services/attendance_service.dart';
 
 class LeaveRequestDialog extends StatefulWidget {
   const LeaveRequestDialog({super.key});
@@ -31,6 +32,8 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
   late DateTime _endDate;
   final TextEditingController _reasonController = TextEditingController();
   bool _isSubmitting = false;
+  bool _isClockedInTodayWithoutOut = false;
+  bool _attachAutoClockOut = true;
 
   final DateFormat _dateFormat = DateFormat('dd/MM/yyyy');
 
@@ -48,6 +51,37 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
       _startDate = today;
       _endDate = today;
     }
+    Future.microtask(_checkTodayAttendance);
+  }
+
+  Future<void> _checkTodayAttendance() async {
+    if (!mounted) return;
+    final user =
+        Provider.of<AuthenticationProvider>(context, listen: false).currentUser;
+    if (user == null) return;
+    try {
+      final log = await AttendanceService().getTodayLog(user.id);
+      if (!mounted) return;
+      final clockedInOnly =
+          log != null && log.checkInTime != null && log.checkOutTime == null;
+      final now = DateTime.now();
+      final nowMins = now.hour * 60 + now.minute;
+      setState(() {
+        _isClockedInTodayWithoutOut = clockedInOnly;
+        // ถ้าเข้างานวันนี้แล้วและอยู่ช่วง 11:45–16:39 ให้ติ๊กลงเวลาออกอัตโนมัติไว้เลย
+        _attachAutoClockOut = clockedInOnly && nowMins >= 11 * 60 + 45;
+      });
+    } catch (_) {}
+  }
+
+  bool get _canAttachAutoClockOut {
+    if (!_isClockedInTodayWithoutOut) return false;
+    final now = DateTime.now();
+    final today = _dateOnly(now);
+    final nowMins = now.hour * 60 + now.minute;
+    return _dateOnly(_startDate) == today &&
+        _dateOnly(_endDate) == today &&
+        nowMins < 16 * 60 + 40;
   }
 
   String _formatThaiDateLabel(DateTime dt) {
@@ -345,6 +379,9 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
     if (senderName.isEmpty) senderName = 'พนักงาน';
     if (senderRole.isEmpty) senderRole = 'employee';
 
+    final requestedOutTime =
+        (_canAttachAutoClockOut && _attachAutoClockOut) ? DateTime.now() : null;
+
     final success = await chat.submitLeaveRequest(
       leaveType: _leaveType,
       leaveFormat: _leaveFormat,
@@ -355,6 +392,7 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
       senderId: senderId,
       senderName: senderName,
       senderRole: senderRole,
+      requestedClockOut: requestedOutTime,
     );
 
     if (mounted) {
@@ -585,6 +623,33 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
                 fontSize: 13,
               ),
             ),
+            if (_canAttachAutoClockOut) ...[
+              const SizedBox(height: 10),
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.orange.shade200),
+                ),
+                child: CheckboxListTile(
+                  value: _attachAutoClockOut,
+                  onChanged: (v) =>
+                      setState(() => _attachAutoClockOut = v ?? false),
+                  dense: true,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  activeColor: Colors.orange.shade800,
+                  title: Text(
+                    'ลงเวลาออกงานตามเวลาที่ส่งคำขอ (${DateFormat('HH:mm').format(DateTime.now())} น.) เมื่อหัวหน้าอนุมัติ',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.orange.shade900,
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
 
             // เหตุผลการลา

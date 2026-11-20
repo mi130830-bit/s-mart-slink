@@ -460,7 +460,7 @@ class ChatProvider with ChangeNotifier {
   Future<bool> submitLeaveRequest({
     required String leaveType, // SICK, PERSONAL, VACATION
     required String
-        leaveFormat, // FULL_DAY, HALF_DAY_MORNING, HALF_DAY_AFTERNOON
+        leaveFormat, // FULL_DAY, HALF_DAY_MORNING, HALF_DAY_AFTERNOON, HOURLY
     required DateTime startDate,
     required DateTime endDate,
     required double totalDays,
@@ -469,6 +469,7 @@ class ChatProvider with ChangeNotifier {
     required String senderName,
     required String senderRole,
     String? channelId,
+    DateTime? requestedClockOut,
   }) async {
     _isSending = true;
     notifyListeners();
@@ -478,6 +479,14 @@ class ChatProvider with ChangeNotifier {
     try {
       final cleanReason =
           reason.trim().isEmpty ? _formatLeaveType(leaveType) : reason.trim();
+      final requestedClockOutStr = requestedClockOut != null
+          ? '${requestedClockOut.year.toString().padLeft(4, '0')}-'
+              '${requestedClockOut.month.toString().padLeft(2, '0')}-'
+              '${requestedClockOut.day.toString().padLeft(2, '0')} '
+              '${requestedClockOut.hour.toString().padLeft(2, '0')}:'
+              '${requestedClockOut.minute.toString().padLeft(2, '0')}:'
+              '${requestedClockOut.second.toString().padLeft(2, '0')}'
+          : null;
       final meta = {
         'leave_type': leaveType,
         'leave_format': leaveFormat,
@@ -488,10 +497,15 @@ class ChatProvider with ChangeNotifier {
         'total_days': totalDays,
         'reason': cleanReason,
         'status': 'PENDING',
+        if (requestedClockOutStr != null)
+          'requested_clock_out': requestedClockOutStr,
       };
 
+      final timeHint = requestedClockOut != null
+          ? ' (ขอออกเวลา ${requestedClockOut.hour.toString().padLeft(2, '0')}:${requestedClockOut.minute.toString().padLeft(2, '0')} น.)'
+          : '';
       final contentSummary =
-          'ขอลางาน: ${_formatLeaveType(leaveType)} $totalDays วัน (${meta['start_date']})';
+          'ขอลางาน: ${_formatLeaveType(leaveType)} $totalDays วัน (${meta['start_date']})$timeHint';
 
       final sent = await _api.sendMessage(
         channelId: targetChannel,

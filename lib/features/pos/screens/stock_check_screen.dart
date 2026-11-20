@@ -444,9 +444,22 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
       if (!mounted) return;
       SnackbarUtils.showLeft(context, '⏳ กำลังอัปโหลดรูปภาพ...');
 
+      String? capturedBy;
+      try {
+        final user =
+            Provider.of<AuthenticationProvider>(context, listen: false)
+                .currentUser;
+        if (user != null) {
+          capturedBy = user.name.trim().isNotEmpty ? user.name.trim() : user.email;
+        }
+      } catch (_) {}
+
       final uploadedUrl = await _apiService.uploadProductImage(
         productId: p.id,
         imageFile: imageFile,
+        source: 'STOCK_CHECK',
+        capturedBy: capturedBy,
+        note: 'ถ่ายจากหน้าเช็คสต็อก S-Link',
       );
 
       if (!mounted) return;

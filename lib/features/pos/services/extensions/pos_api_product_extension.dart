@@ -4,13 +4,22 @@ extension PosApiProductExtension on PosApiService {
   Future<String?> uploadProductImage({
     required int productId,
     required File imageFile,
+    String source = 'GENERAL',
+    String? capturedBy,
+    String? note,
   }) async {
     try {
       final bytes = await imageFile.readAsBytes();
       final response = await _sendRequest(
         method: 'POST',
         path: '/api/v1/products/$productId/image',
-        body: {'image': base64Encode(bytes)},
+        body: {
+          'image': base64Encode(bytes),
+          'source': source,
+          if (capturedBy != null && capturedBy.isNotEmpty)
+            'capturedBy': capturedBy,
+          if (note != null && note.isNotEmpty) 'note': note,
+        },
         timeout: const Duration(seconds: 30),
       );
       if (response is Map && response['url'] != null) {

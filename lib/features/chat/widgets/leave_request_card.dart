@@ -33,12 +33,26 @@ class _LeaveRequestCardState extends State<LeaveRequestCard> {
   String _formatFormat(String? format) {
     switch (format?.toUpperCase()) {
       case 'HALF_DAY_MORNING':
+      case 'HALF_MORNING':
         return 'ครึ่งวันเช้า';
       case 'HALF_DAY_AFTERNOON':
+      case 'HALF_AFTERNOON':
         return 'ครึ่งวันบ่าย';
+      case 'HOURLY':
+        return 'ออกก่อนเวลา';
       default:
         return 'เต็มวัน';
     }
+  }
+
+  String? _extractTimeHHmm(dynamic raw) {
+    final text = raw?.toString().trim() ?? '';
+    if (text.isEmpty) return null;
+    final dt = DateTime.tryParse(text);
+    if (dt != null) {
+      return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    }
+    return null;
   }
 
   Future<void> _handleAction(String action) async {
@@ -112,6 +126,9 @@ class _LeaveRequestCardState extends State<LeaveRequestCard> {
     final totalDays = meta['total_days']?.toString() ?? '1';
     final reason = meta['reason']?.toString() ?? '';
     final approvedByName = meta['approved_by_name']?.toString();
+    final requestedOutHHmm = _extractTimeHHmm(
+      meta['applied_clock_out'] ?? meta['requested_clock_out'],
+    );
 
     Color statusColor;
     String statusText;
@@ -225,6 +242,48 @@ class _LeaveRequestCardState extends State<LeaveRequestCard> {
                     ),
                   ],
                 ),
+                if (requestedOutHHmm != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: status == 'APPROVED'
+                          ? Colors.green.shade50
+                          : Colors.orange.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: status == 'APPROVED'
+                            ? Colors.green.shade200
+                            : Colors.orange.shade200,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.access_time_filled_rounded,
+                          size: 14,
+                          color: status == 'APPROVED'
+                              ? Colors.green.shade700
+                              : Colors.orange.shade800,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          status == 'APPROVED'
+                              ? 'ลงเวลาออกอัตโนมัติ: $requestedOutHHmm น.'
+                              : 'เวลาขอออกงาน: $requestedOutHHmm น. (ลงเมื่ออนุมัติ)',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: status == 'APPROVED'
+                                ? Colors.green.shade800
+                                : Colors.orange.shade900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (reason.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(
