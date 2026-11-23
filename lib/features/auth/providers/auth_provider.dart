@@ -188,11 +188,13 @@ class AuthenticationProvider with ChangeNotifier {
   }
 
   bool get isUserRequester {
-    return _currentUser?.role.name.toLowerCase() == 'requester';
+    return _currentUser?.role == UserRole.requester;
   }
 
-  /// สิทธิ์อนุมัติปล่อยรถถูกใช้ร่วมกันโดยผู้ดูแลระบบและพนักงานหน้าร้าน
-  /// (POS role CASHIER จะถูกแปลงเป็น requester ตอนเข้าสู่ระบบ)
+  /// Alias สำหรับพนักงานหน้าร้าน (Cashier)
+  bool get isUserCashier => isUserRequester;
+
+  /// สิทธิ์อนุมัติปล่อยรถถูกใช้ร่วมกันโดยผู้ดูแลระบบและพนักงานหน้าร้าน (Cashier)
   bool get canApproveJobDeparture {
     return isUserAdmin || isUserRequester;
   }
@@ -226,6 +228,7 @@ class AuthenticationProvider with ChangeNotifier {
         return UserRole.hr;
       case 'GAS_STATION':
         return UserRole.gasStation;
+      case 'REQUESTER':
       case 'CASHIER':
       default:
         return UserRole.requester;

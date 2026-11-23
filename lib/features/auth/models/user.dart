@@ -38,6 +38,7 @@ class UserModel {
         parsedRole = UserRole.admin;
         break;
       case 'requester':
+      case 'cashier':
         parsedRole = UserRole.requester;
         break;
       case 'driver':

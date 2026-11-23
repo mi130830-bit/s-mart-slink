@@ -23,7 +23,7 @@ class AccountSettingsSection extends StatelessWidget {
     return switch (user!.role) {
       UserRole.admin     => 'ผู้ดูแลระบบ (Admin)',
       UserRole.driver    => 'คนขับรถ (Driver)',
-      UserRole.requester => 'ผู้สั่งงาน (Requester)',
+      UserRole.requester => 'Cashier (พนักงานหน้าร้าน)',
       UserRole.hr        => 'HR / ฝ่ายบุคคล',
       UserRole.gasStation => 'เด็กปั๊ม (Gas Station)',
       UserRole.pending   => 'รออนุมัติ (Pending)',

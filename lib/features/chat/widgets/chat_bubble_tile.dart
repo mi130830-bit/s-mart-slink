@@ -23,6 +23,7 @@ class ChatBubbleTile extends StatelessWidget {
       case 'driver':
         return Colors.blue.shade700;
       case 'requester':
+      case 'cashier':
         return Colors.orange.shade800;
       default:
         return Colors.teal.shade700;

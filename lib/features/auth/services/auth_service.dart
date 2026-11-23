@@ -98,10 +98,11 @@ class AuthService {
               case 'GAS_STATION':
                 role = UserRole.gasStation;
                 break;
+              case 'REQUESTER':
               case 'CASHIER':
               default:
                 role = UserRole
-                    .requester; // CASHIER = พนักงานหน้าร้าน = requester ใน S-Link
+                    .requester; // CASHIER (พนักงานหน้าร้าน, รองรับ alias requester)
                 break;
             }
 
@@ -189,6 +190,7 @@ class AuthService {
               case 'GAS_STATION':
                 role = UserRole.gasStation;
                 break;
+              case 'REQUESTER':
               case 'CASHIER':
               default:
                 role = UserRole.requester;

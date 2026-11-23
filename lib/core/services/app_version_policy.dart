@@ -25,15 +25,20 @@ class AppVersionPolicy {
 
     final global = parseBuild(data['min_required_build_number']) ?? 140;
     final key = switch (role) {
-      UserRole.requester => 'requester',
+      UserRole.requester => 'cashier',
       UserRole.admin => 'admin',
       UserRole.hr => 'hr',
       _ => null,
     };
+    final legacyKey = role == UserRole.requester ? 'requester' : null;
     final roleMin = key == null
         ? global
         : parseBuild(data['min_${key}_version']) ??
             parseBuild(data['min_${key}_build_number']) ??
+            (legacyKey == null
+                ? null
+                : parseBuild(data['min_${legacyKey}_version']) ??
+                    parseBuild(data['min_${legacyKey}_build_number'])) ??
             global;
     var minimum = roleMin > global ? roleMin : global;
     if (data['force_update_all'] == true) {

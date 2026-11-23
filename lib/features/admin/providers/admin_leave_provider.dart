@@ -143,8 +143,8 @@ class AdminLeaveProvider extends ChangeNotifier {
         'status': 'PENDING',
       };
       
-      if (userRole == 'requester') {
-        data['role'] = 'requester';
+      if (userRole == 'requester' || userRole == 'cashier') {
+        data['role'] = 'cashier';
       }
 
       // 1. ส่งข้อมูลบันทึกเข้า MySQL leave_request ผ่าน HrApiService ก่อน
@@ -217,7 +217,7 @@ class AdminLeaveProvider extends ChangeNotifier {
   Stream<QuerySnapshot> getUsersStream() {
     return _firestore
         .collection('users')
-        .where('role', whereIn: ['driver', 'requester'])
+        .where('role', whereIn: ['driver', 'requester', 'cashier'])
         .snapshots();
   }
 

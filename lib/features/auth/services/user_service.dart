@@ -156,7 +156,7 @@ class UserService {
         _fcm.subscribeToTopic('admin_alerts');
       } else if (role == 'driver') {
         _fcm.subscribeToTopic('driver_alerts');
-      } else if (role == 'requester') {
+      } else if (role == 'requester' || role == 'cashier') {
         // ✅ เพิ่ม: ให้ Requester เข้ากลุ่ม
         _fcm.subscribeToTopic('requester_alerts');
       }

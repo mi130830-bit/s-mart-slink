@@ -73,7 +73,7 @@ class _DriverListScreenState extends State<DriverListScreen> {
                         roleColor = Colors.red;
                         break;
                       case UserRole.requester:
-                        roleLabel = 'Requester (พนักงานหน้าร้าน)';
+                        roleLabel = 'Cashier (พนักงานหน้าร้าน)';
                         roleIcon = Icons.assignment_ind;
                         roleColor = Colors.orange;
                         break;

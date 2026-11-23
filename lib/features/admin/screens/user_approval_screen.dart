@@ -21,7 +21,7 @@ class UserApprovalScreen extends StatelessWidget {
 
       // ซิงค์เข้าตาราง deliverers เพื่อดึงข้อมูลไปใช้จัดส่ง/นับสถิติ (เฉพาะพนักงานส่งของ/หน้าร้าน)
       final delivererRef = FirebaseFirestore.instance.collection('deliverers').doc(uid);
-      if (newRole == 'driver' || newRole == 'requester') {
+      if (newRole == 'driver' || newRole == 'requester' || newRole == 'cashier') {
         batch.set(delivererRef, {
           'name': userName,
           'isActive': true,
@@ -139,9 +139,9 @@ class UserApprovalScreen extends StatelessWidget {
                               Expanded(
                                 child: ElevatedButton.icon(
                                   onPressed: () => _updateUserRole(
-                                      context, user.uid, 'requester', user.name),
+                                      context, user.uid, 'cashier', user.name),
                                   icon: const Icon(Icons.assignment_ind),
-                                  label: const Text('Requester'),
+                                  label: const Text('Cashier'),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.orange,
                                     foregroundColor: Colors.white,
