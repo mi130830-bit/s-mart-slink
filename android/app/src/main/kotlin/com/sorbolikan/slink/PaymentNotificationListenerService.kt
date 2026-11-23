@@ -277,7 +277,10 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                     conn = URL(urlStr).openConnection() as HttpURLConnection
                     conn.requestMethod = "POST"
                     conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    conn.setRequestProperty("X-Payment-Secret", "SmartPOS-Payment-2026")
+                    val customSecret = prefs.getString("flutter.payment_listener_webhook_secret", "")?.trim().orEmpty()
+                    val effectiveSecret = if (customSecret.isNotEmpty()) customSecret else "SmartPOS-Payment-2026"
+                    conn.setRequestProperty("X-Payment-Webhook-Key", effectiveSecret)
+                    conn.setRequestProperty("X-Payment-Secret", effectiveSecret)
                     conn.connectTimeout = 6000
                     conn.readTimeout = 6000
                     conn.doOutput = true

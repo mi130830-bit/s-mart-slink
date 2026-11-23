@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:s_link/features/pos/services/pos_api_service.dart';
 
 class PaymentListenerService {
+  static const String _prefKeyWebhookSecret = 'payment_listener_webhook_secret';
   static final PaymentListenerService _instance =
       PaymentListenerService._internal();
   factory PaymentListenerService() => _instance;
@@ -56,6 +58,7 @@ class PaymentListenerService {
       'enabled': prefs.getBool('payment_listener_enabled') ?? false,
       'targetUrl': prefs.getString('payment_listener_target_url') ??
           'https://api.namecheap.work/api/v1/payment/webhook',
+      'webhookSecret': prefs.getString(_prefKeyWebhookSecret) ?? '',
       'mungmee': prefs.getBool('payment_listener_mungmee') ?? true,
       'maemanee': prefs.getBool('payment_listener_maemanee') ?? true,
       'kshop': prefs.getBool('payment_listener_kshop') ?? true,
@@ -79,10 +82,14 @@ class PaymentListenerService {
     required bool dungngern,
     required bool ttb,
     required bool all,
+    String? webhookSecret,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('payment_listener_enabled', enabled);
     await prefs.setString('payment_listener_target_url', targetUrl.trim());
+    if (webhookSecret != null) {
+      await prefs.setString(_prefKeyWebhookSecret, webhookSecret.trim());
+    }
     await prefs.setBool('payment_listener_mungmee', mungmee);
     await prefs.setBool('payment_listener_maemanee', maemanee);
     await prefs.setBool('payment_listener_kshop', kshop);
@@ -94,6 +101,17 @@ class PaymentListenerService {
     }
   }
 
+  /// ดึง Webhook Key จากเซิร์ฟเวอร์ (เฉพาะบัญชี Admin / Owner) มาเก็บลงเครื่องอัตโนมัติ
+  Future<String?> syncWebhookKeyFromServer() async {
+    final res = await PosApiService().getRaw('/payment/webhook-key');
+    final key =
+        (res is Map ? res['webhookKey']?.toString().trim() : null) ?? '';
+    if (key.isEmpty) return null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefKeyWebhookSecret, key);
+    return key;
+  }
+
   /// ส่งยิง Webhook ทดสอบ
   Future<bool> sendTestNotification({
     required double amount,
@@ -102,11 +120,14 @@ class PaymentListenerService {
     required String targetUrl,
   }) async {
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final webhookSecret = prefs.getString(_prefKeyWebhookSecret) ?? '';
       final res = await _channel.invokeMethod<Map>('sendTestWebhook', {
         'amount': amount,
         'source': source,
         'text': text,
         'targetUrl': targetUrl,
+        'webhookSecret': webhookSecret,
       });
       return res != null && res['status'] == 'ok';
     } catch (_) {

@@ -1,5 +1,6 @@
 package com.sorbolikan.slink
 
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
@@ -52,6 +53,14 @@ class MainActivity : FlutterActivity() {
                     val source = call.argument<String>("source") ?: "mungmee"
                     val text = call.argument<String>("text") ?: "ทดสอบรับเงิน $amount บาท"
                     val targetUrl = call.argument<String>("targetUrl") ?: "https://api.namecheap.work/api/v1/payment/webhook"
+                    val argSecret = call.argument<String>("webhookSecret")?.trim().orEmpty()
+                    val prefSecret = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                        .getString("flutter.payment_listener_webhook_secret", "")?.trim().orEmpty()
+                    val effectiveSecret = when {
+                        argSecret.isNotEmpty() -> argSecret
+                        prefSecret.isNotEmpty() -> prefSecret
+                        else -> "SmartPOS-Payment-2026"
+                    }
 
                     Thread {
                         try {
@@ -68,7 +77,8 @@ class MainActivity : FlutterActivity() {
                             val conn = url.openConnection() as HttpURLConnection
                             conn.requestMethod = "POST"
                             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                            conn.setRequestProperty("X-Payment-Secret", "SmartPOS-Payment-2026")
+                            conn.setRequestProperty("X-Payment-Webhook-Key", effectiveSecret)
+                            conn.setRequestProperty("X-Payment-Secret", effectiveSecret)
                             conn.connectTimeout = 6000
                             conn.readTimeout = 6000
                             conn.doOutput = true

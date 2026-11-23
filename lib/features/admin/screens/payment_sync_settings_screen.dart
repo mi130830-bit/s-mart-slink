@@ -23,6 +23,8 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> w
 
   bool _enabled = false;
   late TextEditingController _urlCtrl;
+  String _webhookSecret = '';
+  bool _isSyncingKey = false;
   bool _mungmee = true;
   bool _maemanee = true;
   bool _kshop = true;
@@ -122,6 +124,7 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> w
         _delivery = settings['delivery'] as String? ?? 'ยังไม่มีรายการส่ง';
         _enabled = settings['enabled'] as bool;
         _urlCtrl.text = settings['targetUrl'] as String;
+        _webhookSecret = (settings['webhookSecret'] as String?) ?? '';
         _mungmee = settings['mungmee'] as bool;
         _maemanee = settings['maemanee'] as bool;
         _kshop = settings['kshop'] as bool;
@@ -138,6 +141,46 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> w
         }
         _isLoading = false;
       });
+      if (_webhookSecret.isEmpty) {
+        unawaited(_syncWebhookKey(silent: true));
+      }
+    }
+  }
+
+  Future<void> _syncWebhookKey({bool silent = false}) async {
+    if (_isSyncingKey) return;
+    setState(() => _isSyncingKey = true);
+    String? syncedKey;
+    try {
+      syncedKey = await _service.syncWebhookKeyFromServer();
+    } catch (_) {
+      syncedKey = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _isSyncingKey = false;
+      if (syncedKey != null && syncedKey.isNotEmpty) {
+        _webhookSecret = syncedKey;
+      }
+    });
+
+    if (syncedKey != null && syncedKey.isNotEmpty) {
+      final tail = syncedKey.length > 4
+          ? syncedKey.substring(syncedKey.length - 4)
+          : syncedKey;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.green.shade700,
+          content: Text('ซิงค์ Webhook Key สำเร็จแล้ว (••••$tail)'),
+        ),
+      );
+    } else if (!silent) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: Colors.orange,
+          content: Text('ยังไม่สามารถดึง Webhook Key ได้ กรุณาตรวจสิทธิ์ Admin/Owner หรือการเชื่อมต่อ'),
+        ),
+      );
     }
   }
 
@@ -228,6 +271,10 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> w
 
                   // 2. สวิตช์หลักเปิด-ปิดการทำงาน
                   _buildMasterSwitchCard(),
+                  const SizedBox(height: 16),
+
+                  // 2.5 สถานะกุญแจความปลอดภัย Webhook Secret
+                  _buildWebhookSecurityCard(),
                   const SizedBox(height: 16),
 
                   // 3. ตัวเลือกแอปธนาคารที่ต้องการดักจับ
@@ -356,6 +403,87 @@ class _PaymentSyncSettingsScreenState extends State<PaymentSyncSettingsScreen> w
           setState(() => _enabled = val);
           _saveCurrentSettings();
         },
+      ),
+    );
+  }
+
+  Widget _buildWebhookSecurityCard() {
+    final hasKey = _webhookSecret.trim().isNotEmpty;
+    final tail = _webhookSecret.length > 4
+        ? _webhookSecret.substring(_webhookSecret.length - 4)
+        : _webhookSecret;
+    return Card(
+      elevation: 1,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: hasKey ? Colors.green.shade200 : Colors.orange.shade200,
+        ),
+      ),
+      color: hasKey ? Colors.green.shade50 : Colors.orange.shade50,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Icon(
+              hasKey ? Icons.verified_user_rounded : Icons.vpn_key_outlined,
+              color: hasKey ? Colors.green.shade700 : Colors.orange.shade800,
+              size: 28,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasKey
+                        ? 'ซิงค์ Webhook Key แล้ว (••••$tail)'
+                        : 'ยังไม่ได้ซิงค์ Webhook Key ประจำร้าน',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.5,
+                      color: hasKey
+                          ? Colors.green.shade900
+                          : Colors.orange.shade900,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    hasKey
+                        ? 'ส่งสัญญาณเงินเข้าด้วยคีย์เข้ารหัสเฉพาะร้านอัตโนมัติ'
+                        : 'กดซิงค์ 1 ครั้งเพื่อรับคีย์ 64 หลักจากเซิร์ฟเวอร์ (เฉพาะ Admin/Owner)',
+                    style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            ElevatedButton.icon(
+              onPressed: _isSyncingKey ? null : () => _syncWebhookKey(),
+              style: ElevatedButton.styleFrom(
+                backgroundColor:
+                    hasKey ? Colors.green.shade700 : Colors.orange.shade800,
+                foregroundColor: Colors.white,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              ),
+              icon: _isSyncingKey
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.sync, size: 16),
+              label: Text(
+                _isSyncingKey ? 'กำลังซิงค์' : 'ซิงค์คีย์',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
