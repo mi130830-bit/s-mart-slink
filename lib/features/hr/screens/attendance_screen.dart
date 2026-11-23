@@ -621,17 +621,100 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     }
   }
 
+  Future<String?> _showTempOutReasonDialog() async {
+    const presets = ['ธุระส่วนตัว', 'ไปหาหมอ', 'ธุระร้าน', 'พักเบรกพิเศษ'];
+    String selected = presets.first;
+    final noteCtrl = TextEditingController();
+
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.directions_run, color: Colors.orange),
+              SizedBox(width: 8),
+              Text('ออกงานชั่วคราว'),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'เลือกเหตุผลด่วน (จะหักเวลาที่ออกไปจากชั่วโมงทำงานจริง):',
+                  style: TextStyle(fontSize: 13, color: Colors.black87),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: presets.map((label) {
+                    final isSelected = selected == label;
+                    return ChoiceChip(
+                      label: Text(label),
+                      selected: isSelected,
+                      selectedColor: Colors.orange.shade100,
+                      onSelected: (_) =>
+                          setDialogState(() => selected = label),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: noteCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'หมายเหตุเพิ่มเติม (ถ้ามี)',
+                    hintText: 'เช่น ไปรับลูก, ไปธนาคาร',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('ยกเลิก'),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                final extra = noteCtrl.text.trim();
+                final combined =
+                    extra.isEmpty ? selected : '$selected ($extra)';
+                Navigator.pop(ctx, combined);
+              },
+              icon: const Icon(Icons.check, size: 18),
+              label: const Text('ยืนยันออกชั่วคราว'),
+            ),
+          ],
+        ),
+      ),
+    );
+    noteCtrl.dispose();
+    return result;
+  }
+
   Future<void> _handleTempOut() async {
     final user =
         Provider.of<AuthenticationProvider>(context, listen: false).currentUser;
     if (user == null || _todayLog == null) return;
+
+    final reason = await _showTempOutReasonDialog();
+    if (reason == null || !mounted) return;
 
     final pos = await _checkLocation();
     if (pos == null) return;
 
     setState(() => _isLoading = true);
     try {
-      await _service.tempOut(user.id, pos.latitude, pos.longitude);
+      await _service.tempOut(user.id, pos.latitude, pos.longitude, note: reason);
       await _loadTodayLog();
     } catch (e) {
       if (mounted) {
@@ -803,13 +886,17 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                       fontWeight: FontWeight.bold)),
                             ],
                             const SizedBox(height: 40),
-                            if (_todayLog!.tempOutTime == null) ...[
+                            if (_todayLog!.tempOutTime == null ||
+                                _todayLog!.backToWorkTime != null) ...[
                               ElevatedButton.icon(
                                 onPressed: _handleTempOut,
                                 icon:
                                     const Icon(Icons.directions_run, size: 32),
-                                label: const Text('ออกชั่วคราว',
-                                    style: TextStyle(fontSize: 24)),
+                                label: Text(
+                                    _todayLog!.tempOutTime == null
+                                        ? 'ออกชั่วคราว'
+                                        : 'ออกชั่วคราวอีกครั้ง',
+                                    style: const TextStyle(fontSize: 24)),
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: Colors.orange,
                                   foregroundColor: Colors.white,

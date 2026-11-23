@@ -298,12 +298,18 @@ class AttendanceService {
     }, requireServer: requireServer);
   }
 
-  Future<void> tempOut(String userId, double lat, double lng) async {
+  Future<void> tempOut(String userId, double lat, double lng,
+      {String? note}) async {
     await _saveAndSync(userId, (isarLog) {
       isarLog.tempOutTime = DateTime.now();
       isarLog.tempOutLat = lat;
       isarLog.tempOutLng = lng;
       isarLog.backToWorkTime = null; // Reset back to work if taking a new break
+      if (note != null && note.trim().isNotEmpty) {
+        final existing = (isarLog.note ?? '').trim();
+        final entry = 'ออกชั่วคราว: ${note.trim()}';
+        isarLog.note = existing.isEmpty ? entry : '$existing | $entry';
+      }
     });
   }
 
