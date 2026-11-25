@@ -15,6 +15,7 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   static Future<void>? _initialization;
+  static StreamSubscription<String>? _tokenRefreshSub;
   static final chatPushes = StreamController<Map<String, dynamic>>.broadcast();
   static void Function(String channel)? onOpenChat;
   static String? pendingChatChannel;
@@ -287,7 +288,8 @@ class NotificationService {
           .doc(userId)
           .update({'fcmToken': token});
 
-      messaging.onTokenRefresh.listen((newToken) {
+      await _tokenRefreshSub?.cancel();
+      _tokenRefreshSub = messaging.onTokenRefresh.listen((newToken) {
         log('FCM Token refreshed: $newToken');
         FirebaseFirestore.instance
             .collection('users')
@@ -305,6 +307,8 @@ class NotificationService {
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
 
     try {
+      await _tokenRefreshSub?.cancel();
+      _tokenRefreshSub = null;
       await FirebaseFirestore.instance
           .collection('users')
           .doc(userId)

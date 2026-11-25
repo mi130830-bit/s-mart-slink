@@ -31,6 +31,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   String _timeString = '';
   Timer? _timer;
   Timer? _autoPollTimer;
+  Timer? _loadingFallbackTimer;
   bool _isPollingServer = false;
   // พิกัดร้านโหลดจาก Firestore config/mobile_app โดย AttendanceService
   // (ไม่ต้อง hardcode ที่นี่อีกต่อไป)
@@ -47,7 +48,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         Timer.periodic(const Duration(seconds: 15), (_) => _pollServer());
 
     // Safety fallback: ป้องกันกรณีหมุนค้างนานเกิน 10 วินาที ให้ปลดหมุนและแจ้งเตือนทันที
-    Timer(const Duration(seconds: 10), () {
+    _loadingFallbackTimer?.cancel();
+    _loadingFallbackTimer = Timer(const Duration(seconds: 10), () {
       if (mounted && _isLoading) {
         setState(() => _isLoading = false);
       }
@@ -303,7 +305,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final timeLabel = DateFormat('HH:mm').format(requestTime);
     bool isSubmitting = false;
 
-    return showModalBottomSheet<bool>(
+    final res = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -565,6 +567,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         );
       },
     );
+    reasonController.dispose();
+    return res;
   }
 
   Future<void> _handleCheckOut() async {
@@ -750,6 +754,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   void dispose() {
     _timer?.cancel();
     _autoPollTimer?.cancel();
+    _loadingFallbackTimer?.cancel();
     _logSub?.cancel();
     // ล้าง listener กัน memory leak ถ้า widget ถูก dispose ก่อน auth เสร็จ
     try {

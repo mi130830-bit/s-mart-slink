@@ -63,6 +63,7 @@ class PosCartSection extends StatelessWidget {
         ],
       ),
     );
+    ctrl.dispose();
   }
 
   @override

@@ -203,6 +203,8 @@ class _CartScreenState extends State<CartScreen> {
         ],
       ),
     );
+    qtyCtrl.dispose();
+    focusNode.dispose();
 
     if (val != null && val.toString().isNotEmpty) {
       final double? newQty = double.tryParse(val);

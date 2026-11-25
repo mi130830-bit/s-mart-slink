@@ -368,6 +368,7 @@ class _WarehousePriceScreenState extends State<WarehousePriceScreen> {
                 icon: const Icon(Icons.qr_code_scanner, color: Colors.deepOrange),
                 onPressed: () async {
                   final code = await Navigator.push(context, MaterialPageRoute(builder: (_) => const ScannerScreen()));
+                  if (!mounted) return;
                   if (code is String && code.isNotEmpty) {
                     _searchController.text = code;
                     _doSearch(code);

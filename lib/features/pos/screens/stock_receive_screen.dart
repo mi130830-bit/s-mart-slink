@@ -301,6 +301,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
                                 context,
                                 MaterialPageRoute(
                                     builder: (_) => const ScannerScreen()));
+                            if (!mounted) return;
                             if (code is String) _findOrAdd(code);
                           })),
                 ),

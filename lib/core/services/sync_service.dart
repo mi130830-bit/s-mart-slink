@@ -25,6 +25,7 @@ class SyncService {
 
   bool _isSyncing = false;
   bool _isSyncingDown = false;
+  Timer? _periodicSyncTimer;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   bool _isSyncingAttendance = false;
   String? _activeUserId;
@@ -48,7 +49,8 @@ class SyncService {
     log('$_tag Connectivity monitor started');
     unawaited(_syncAttendanceQueue());
     unawaited(WorkLogSyncService(IsarService()).syncPendingLogs());
-    Timer.periodic(
+    _periodicSyncTimer?.cancel();
+    _periodicSyncTimer = Timer.periodic(
       const Duration(seconds: 30),
       (_) {
         unawaited(_syncAttendanceQueue());
@@ -69,6 +71,13 @@ class SyncService {
             .catchError((e) => log('$_tag Auto-sync error: $e'));
       }
     });
+  }
+
+  void stopMonitoring() {
+    _periodicSyncTimer?.cancel();
+    _periodicSyncTimer = null;
+    _connectivitySubscription?.cancel();
+    _connectivitySubscription = null;
   }
 
   Future<void> _syncAttendanceQueue() async {

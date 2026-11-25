@@ -198,6 +198,7 @@ class _PriceCheckScreenState extends State<PriceCheckScreen> {
                             MaterialPageRoute(
                                 builder: (_) => const ScannerScreen()),
                           );
+                          if (!mounted) return;
                           if (code != null &&
                               code is String &&
                               code.isNotEmpty) {
