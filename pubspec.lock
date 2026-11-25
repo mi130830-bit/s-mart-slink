@@ -1437,6 +1437,13 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  smartpos_core:
+    dependency: "direct main"
+    description:
+      path: "../pos_desktop/backend/packages/smartpos_core"
+      relative: true
+    source: path
+    version: "1.0.0"
   source_gen:
     dependency: transitive
     description:

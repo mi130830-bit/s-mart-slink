@@ -9,6 +9,7 @@ import 'package:s_link/features/pos/screens/scanner_screen.dart';
 import 'package:s_link/features/pos/screens/stock_audit/widgets/stock_audit_count_dialog.dart';
 import 'package:s_link/features/pos/screens/stock_audit/widgets/stock_audit_item_card.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
+import 'package:s_link/features/pos/widgets/image_source_picker_sheet.dart';
 import 'package:s_link/utils/snackbar_utils.dart';
 
 class StockAuditCountScreen extends StatefulWidget {
@@ -280,28 +281,7 @@ class _StockAuditCountScreenState extends State<StockAuditCountScreen> {
 
   Future<void> _handleTakePhoto(StockAuditItem item) async {
     final picker = ImagePicker();
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Wrap(
-          children: [
-            ListTile(
-              leading: const Icon(Icons.camera_alt, color: Colors.teal),
-              title: const Text('ถ่ายรูปจากกล้อง'),
-              onTap: () => Navigator.pop(ctx, ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library, color: Colors.indigo),
-              title: const Text('เลือกจากแกลเลอรี'),
-              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
+    final source = await ImageSourcePickerSheet.show(context);
 
     if (source == null) return;
 
@@ -352,6 +332,7 @@ class _StockAuditCountScreenState extends State<StockAuditCountScreen> {
       context,
       MaterialPageRoute(builder: (_) => const ScannerScreen()),
     );
+    if (!mounted) return;
     if (code != null && code.isNotEmpty) {
       _searchController.text = code;
       setState(() {

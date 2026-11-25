@@ -15,6 +15,7 @@ import 'package:s_link/features/pos/repositories/pos_repository.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
 import 'package:s_link/features/auth/providers/auth_provider.dart';
 import 'package:s_link/features/pos/screens/scanner_screen.dart';
+import 'package:s_link/features/pos/widgets/image_source_picker_sheet.dart';
 import 'package:s_link/features/pos/screens/widgets/stock_check/stock_search_bar.dart';
 import 'package:s_link/features/pos/screens/widgets/stock_check/stock_check_item_tile.dart';
 import 'package:s_link/features/pos/screens/widgets/stock_check/stock_import_dialog.dart';
@@ -375,38 +376,9 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
         debugPrint('⚠️ FilePicker error on desktop: $e');
       }
     } else {
-      final ImageSource? source = await showModalBottomSheet<ImageSource>(
-        context: context,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        ),
-        builder: (ctx) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  'ถ่ายรูป/อัปโหลดภาพ: ${p.name}',
-                  style:
-                      const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.camera_alt, color: Colors.blue),
-                title: const Text('ถ่ายรูปด้วยกล้อง'),
-                onTap: () => Navigator.pop(ctx, ImageSource.camera),
-              ),
-              ListTile(
-                leading: const Icon(Icons.photo_library, color: Colors.green),
-                title: const Text('เลือกจากแกลเลอรี'),
-                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-              ),
-            ],
-          ),
-        ),
+      final ImageSource? source = await ImageSourcePickerSheet.show(
+        context,
+        title: 'ถ่ายรูป/อัปโหลดภาพ: ${p.name}',
       );
 
       if (source == null) return;

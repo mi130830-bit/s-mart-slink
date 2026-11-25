@@ -1,8 +1,8 @@
 import 'dart:convert';
-
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
+import 'package:s_link/core/utils/jwt_token_helper.dart';
 
 /// Interceptor สำหรับแนบ Custom JWT Token ไปกับ Header (Authorization: Bearer [token]) โดยอัตโนมัติ
 class AuthHttpClient extends http.BaseClient {
@@ -58,22 +58,8 @@ class AuthHttpClient extends http.BaseClient {
 
   bool _isAuthEndpoint(Uri uri) => uri.path.contains('/api/v1/auth/');
 
-  bool _isExpiredOrExpiring(String? token) {
-    if (token == null || token.isEmpty) return true;
-    try {
-      final parts = token.split('.');
-      if (parts.length != 3) return true;
-      final payload = jsonDecode(
-        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-      ) as Map<String, dynamic>;
-      final exp = (payload['exp'] as num?)?.toInt();
-      if (exp == null) return true;
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      return exp <= now + 60;
-    } catch (_) {
-      return true;
-    }
-  }
+  bool _isExpiredOrExpiring(String? token) =>
+      JwtTokenHelper.isExpiredOrExpiring(token);
 
   Future<String?> _refreshAccessToken(
     Uri requestUri,

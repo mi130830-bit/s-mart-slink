@@ -47,6 +47,8 @@ dependencies:
   isar_flutter_libs: ^3.1.0+1
   path_provider: ^2.1.6
   uuid: ^4.6.0
+  smartpos_core:
+    path: ../pos_desktop/backend/packages/smartpos_core
 
 dev_dependencies:
   flutter_test:

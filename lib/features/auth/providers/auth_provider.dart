@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:convert';
 import 'dart:developer';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -10,6 +9,7 @@ import 'package:s_link/features/auth/services/user_service.dart';
 import 'package:s_link/features/auth/models/user.dart';
 import 'package:s_link/features/auth/models/user_role.dart';
 import 'package:s_link/core/services/fcm_token_service.dart';
+import 'package:s_link/core/utils/jwt_token_helper.dart';
 
 class AuthenticationProvider with ChangeNotifier {
   final AuthService _authService;
@@ -43,12 +43,8 @@ class AuthenticationProvider with ChangeNotifier {
       _jwtToken = token;
       // Decode JWT payload to restore _currentUser without re-login
       try {
-        final parts = token.split('.');
-        if (parts.length == 3) {
-          final payload = jsonDecode(
-              utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
-          // Import UserModel + UserRole to reconstruct
-          // We'll just mark as logged-in with a minimal user from token
+        final payload = JwtTokenHelper.decodePayload(token);
+        if (payload != null) {
           _currentUser = UserModel(
             uid: payload['id']?.toString() ?? '0',
             employeeId: payload['employee_id']?.toString(),
@@ -56,7 +52,7 @@ class AuthenticationProvider with ChangeNotifier {
             name: payload['employee_name']?.toString() ??
                 payload['username']?.toString() ??
                 'Unknown',
-            role: _mapRole(payload['role']?.toString() ?? 'CASHIER'),
+            role: JwtTokenHelper.parseRole(payload['role']?.toString()),
           );
           log('Auth State: Restored user from JWT: ${_currentUser!.name}');
         }
@@ -213,25 +209,5 @@ class AuthenticationProvider with ChangeNotifier {
   // ✅ [เพิ่มใหม่] ตรวจสอบสถานะรอการอนุมัติ
   bool get isUserPending {
     return _currentUser?.role.name.toLowerCase() == 'pending';
-  }
-
-  // ----------------------------------------------------
-  // Private Helpers
-  // ----------------------------------------------------
-  UserRole _mapRole(String roleStr) {
-    switch (roleStr.toUpperCase()) {
-      case 'ADMIN':
-        return UserRole.admin;
-      case 'DRIVER':
-        return UserRole.driver;
-      case 'HR':
-        return UserRole.hr;
-      case 'GAS_STATION':
-        return UserRole.gasStation;
-      case 'REQUESTER':
-      case 'CASHIER':
-      default:
-        return UserRole.requester;
-    }
   }
 }

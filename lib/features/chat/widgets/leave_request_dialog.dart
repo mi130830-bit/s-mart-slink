@@ -1,8 +1,8 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:s_link/core/utils/jwt_token_helper.dart';
 import 'package:s_link/features/auth/providers/auth_provider.dart';
 import 'package:s_link/features/chat/providers/chat_provider.dart';
 import 'package:s_link/features/hr/services/attendance_service.dart';
@@ -355,21 +355,17 @@ class _LeaveRequestDialogState extends State<LeaveRequestDialog> {
         if (senderName.isEmpty || senderName == 'Unknown') {
           senderName = prefs.getString('offline_username') ?? '';
         }
-        final token = prefs.getString('jwt_token');
-        if (token != null && token.isNotEmpty) {
-          final parts = token.split('.');
-          if (parts.length == 3) {
-            final payload = jsonDecode(
-                utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
-            if (senderId.isEmpty) senderId = payload['id']?.toString() ?? '';
-            if (senderName.isEmpty) {
-              senderName = payload['employee_name']?.toString() ??
-                  payload['username']?.toString() ??
-                  'พนักงาน';
-            }
-            if (senderRole.isEmpty) {
-              senderRole = payload['role']?.toString().toLowerCase() ?? 'employee';
-            }
+        final payload =
+            JwtTokenHelper.decodePayload(prefs.getString('jwt_token'));
+        if (payload != null) {
+          if (senderId.isEmpty) senderId = payload['id']?.toString() ?? '';
+          if (senderName.isEmpty) {
+            senderName = payload['employee_name']?.toString() ??
+                payload['username']?.toString() ??
+                'พนักงาน';
+          }
+          if (senderRole.isEmpty) {
+            senderRole = payload['role']?.toString().toLowerCase() ?? 'employee';
           }
         }
       } catch (_) {}

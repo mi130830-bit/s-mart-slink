@@ -4,9 +4,10 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'user_service.dart';
-import 'package:s_link/features/auth/models/user_role.dart';
 import 'package:s_link/features/auth/models/user.dart';
+import 'package:s_link/features/auth/models/user_role.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
+import 'package:s_link/core/utils/jwt_token_helper.dart';
 
 class AuthService {
   final UserService _userService = UserService();
@@ -83,28 +84,8 @@ class AuthService {
               log('⚠️ Firebase login failed (Firestore may not work): $e');
             }
 
-            // Map MySQL roles -> S-Link UserRole
-            final UserRole role;
-            switch (roleStr) {
-              case 'ADMIN':
-                role = UserRole.admin;
-                break;
-              case 'DRIVER':
-                role = UserRole.driver;
-                break;
-              case 'HR':
-                role = UserRole.hr;
-                break;
-              case 'GAS_STATION':
-                role = UserRole.gasStation;
-                break;
-              case 'REQUESTER':
-              case 'CASHIER':
-              default:
-                role = UserRole
-                    .requester; // CASHIER (พนักงานหน้าร้าน, รองรับ alias requester)
-                break;
-            }
+            // Map MySQL roles -> S-Link UserRole via shared helper
+            final UserRole role = JwtTokenHelper.parseRole(roleStr);
 
             // CRITICAL: We now strictly use the MySQL `uid` as the primary key for Firestore (`finalUid`),
             // completely dropping the reliance on `firebaseUid`. This perfectly maps users between POS and S-Link.
@@ -168,35 +149,8 @@ class AuthService {
                 email: '$username@s-link.local', password: password);
           } catch (_) {}
 
-          // Decode JWT payload
-          final parts = offToken.split('.');
-          if (parts.length == 3) {
-            final payload = jsonDecode(
-                utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
-
-            final roleStr =
-                (payload['role'] ?? 'CASHIER').toString().toUpperCase();
-            UserRole role;
-            switch (roleStr) {
-              case 'ADMIN':
-                role = UserRole.admin;
-                break;
-              case 'DRIVER':
-                role = UserRole.driver;
-                break;
-              case 'HR':
-                role = UserRole.hr;
-                break;
-              case 'GAS_STATION':
-                role = UserRole.gasStation;
-                break;
-              case 'REQUESTER':
-              case 'CASHIER':
-              default:
-                role = UserRole.requester;
-                break;
-            }
-
+          final payload = JwtTokenHelper.decodePayload(offToken);
+          if (payload != null) {
             return UserModel(
               uid: payload['id']?.toString() ?? '0',
               employeeId: payload['employee_id']?.toString(),
@@ -204,7 +158,7 @@ class AuthService {
               name: payload['employee_name']?.toString() ??
                   payload['username']?.toString() ??
                   'Unknown',
-              role: role,
+              role: JwtTokenHelper.parseRole(payload['role']?.toString()),
             );
           }
         }

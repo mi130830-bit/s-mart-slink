@@ -1,11 +1,11 @@
 import '../services/chat_alert_tracker.dart';
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:s_link/core/services/notification_service.dart';
 import 'package:s_link/core/services/sound_service.dart';
+import 'package:s_link/core/utils/jwt_token_helper.dart';
 import 'package:s_link/features/auth/models/user_role.dart';
 import 'package:s_link/features/chat/models/chat_message.dart';
 import 'package:s_link/features/chat/services/chat_api_service.dart';
@@ -75,25 +75,10 @@ class ChatProvider with ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       if (generation != _sessionGeneration) return;
       final token = prefs.getString('jwt_token');
-      if (token != null && token.isNotEmpty) {
-        final parts = token.split('.');
-        if (parts.length == 3) {
-          final payload = jsonDecode(
-              utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
-          _myUserId = payload['id']?.toString();
-          final roleStr = payload['role']?.toString().toUpperCase() ?? '';
-          if (roleStr == 'ADMIN') {
-            _myRole = UserRole.admin;
-          } else if (roleStr == 'HR') {
-            _myRole = UserRole.hr;
-          } else if (roleStr == 'DRIVER') {
-            _myRole = UserRole.driver;
-          } else if (roleStr == 'REQUESTER' || roleStr == 'CASHIER') {
-            _myRole = UserRole.requester;
-          } else if (roleStr == 'GAS_STATION') {
-            _myRole = UserRole.gasStation;
-          }
-        }
+      final payload = JwtTokenHelper.decodePayload(token);
+      if (payload != null) {
+        _myUserId = payload['id']?.toString();
+        _myRole = JwtTokenHelper.parseRole(payload['role']?.toString());
       }
     } catch (_) {}
     if (_myUserId != null && _myUserId!.isNotEmpty) {
