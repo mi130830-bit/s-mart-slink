@@ -63,6 +63,7 @@ class PosRepository {
     int? customerId,
     String? note,
     int? userId = 1, // Default to 1 (Admin) if not provided
+    String? idempotencyKey,
   }) async {
     // 1. API Only (Tunnel)
     try {
@@ -81,6 +82,8 @@ class PosRepository {
         'items': items,
         'userId': userId, // Pass userId
         'status': orderStatus, // ✅ ไม่ Force COMPLETED อีกต่อไป
+        if (idempotencyKey != null && idempotencyKey.isNotEmpty)
+          'idempotencyKey': idempotencyKey,
       }, note: note); // Pass Note
       return int.tryParse(result['orderId'].toString()) ?? 0;
     } catch (e) {

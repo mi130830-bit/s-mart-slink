@@ -17,8 +17,8 @@ class PromptPayHelper {
 
     // 3. Build Data Fields
     final f00 = _f('00', '01'); // Payload Format Indicator
-    final f01 = _f(
-        '01', '11'); // Point of Initiation Method (11 = Dynamic, 12 = Static)
+    final isDynamic = amount != null && amount > 0;
+    final f01 = _f('01', isDynamic ? '12' : '11'); // 11 = Static, 12 = Dynamic
 
     // Merchant Account Information (29 = PromptPay)
     final merchantInfo = _serialize([

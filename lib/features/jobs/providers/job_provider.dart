@@ -412,6 +412,7 @@ class JobProvider with ChangeNotifier {
       firestore.GeoPoint proofLocation,
       List<Map<String, dynamic>> deliveryTeamData,
       {double? collectedCod,
+      String codPaymentMethod = 'CASH',
       String? customerId,
       int? orderId,
       String? slipImage}) async {
@@ -442,6 +443,7 @@ class JobProvider with ChangeNotifier {
           'timestamp': DateTime.now().toIso8601String(),
           'deliveryTeam': deliveryTeamData,
           if (collectedCod != null) 'collectedCod': collectedCod,
+          'codPaymentMethod': codPaymentMethod,
           if (customerId != null) 'customerId': customerId,
           if (orderId != null) 'orderId': orderId,
           if (slipImage != null && slipImage.isNotEmpty) 'slipImage': slipImage,
@@ -465,28 +467,34 @@ class JobProvider with ChangeNotifier {
         return;
       }
 
-      // ── Online: COD Payment ─────────────────────────────────────────
-      bool codDebtSuccess = true;
-      String? codDebtError;
-
+      // ── Online: COD Payment (fail-safe: queue & throw on real failure) ─
       if (collectedCod != null && collectedCod > 0) {
-        try {
-          final success = await PosApiService().payCodDebt(
-            jobId: jobId,
-            customerId: customerId ?? '',
-            amount: collectedCod,
-            driverId: driverUid,
-            orderId: orderId,
-          );
-          if (!success) {
-            codDebtSuccess = false;
-            codDebtError = 'API returned false';
-            log('[JobProvider] COD failed for Job $jobId: $codDebtError');
-          }
-        } catch (e) {
-          codDebtSuccess = false;
-          codDebtError = e.toString();
-          log('[JobProvider] COD error: $e');
+        final codRes = await PosApiService().payCodDebtDetailed(
+          jobId: jobId,
+          customerId: customerId ?? '',
+          amount: collectedCod,
+          driverId: driverUid,
+          orderId: orderId,
+          paymentMethod: codPaymentMethod,
+        );
+        if (!codRes.success && !codRes.alreadySettled) {
+          log('[JobProvider] COD failed for Job $jobId: ${codRes.error}');
+          await SyncService().saveOfflineJob({
+            'jobId': jobId,
+            'driverUid': driverUid,
+            'localImagePath': proofImage,
+            'lat': proofLocation.latitude,
+            'lng': proofLocation.longitude,
+            'timestamp': DateTime.now().toIso8601String(),
+            'deliveryTeam': deliveryTeamData,
+            'collectedCod': collectedCod,
+            'codPaymentMethod': codPaymentMethod,
+            if (customerId != null) 'customerId': customerId,
+            if (orderId != null) 'orderId': orderId,
+            if (slipImage != null && slipImage.isNotEmpty) 'slipImage': slipImage,
+          }, ownerUid: driverUid);
+          throw StateError(
+              'บันทึกยอดเก็บเงินปลายทางไม่สำเร็จ ระบบได้สำรองข้อมูลเข้าคิวซิงค์อัตโนมัติแล้ว: ${codRes.error ?? ""}');
         }
       }
 
@@ -550,10 +558,6 @@ class JobProvider with ChangeNotifier {
       } catch (e) {
         log('[JobProvider] GPS status update failed (non-fatal): $e');
       }
-
-      if (!codDebtSuccess) {
-        log('[JobProvider] WARN: Job $jobId completed but COD failed: $codDebtError');
-      }
     } catch (e) {
       log('[JobProvider] Error completing job: $e');
       rethrow;
@@ -588,11 +592,11 @@ class JobProvider with ChangeNotifier {
       List<String> drivers = [];
       String vehiclePlate = '';
       for (var m in deliveryTeamData) {
-        if (m['type'] != 'car') {
+        final isVehicle = m['type'] == 'car' || m['type'] == 'vehicle';
+        if (!isVehicle) {
           final name = m['name']?.toString() ?? '';
           if (name.isNotEmpty) drivers.add(name);
-        }
-        if (m['type'] == 'car' && vehiclePlate.isEmpty) {
+        } else if (vehiclePlate.isEmpty) {
           vehiclePlate =
               m['vehicle_plate']?.toString() ?? m['name']?.toString() ?? '';
         }

@@ -216,6 +216,11 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
         _showError('กรุณาระบุยอดเงิน COD ที่ถูกต้อง');
         return;
       }
+      if (widget.job.price != null && amount > widget.job.price! + 0.01) {
+        _showError(
+            'ยอดเก็บเงินปลายทางต้องไม่เกินยอดบิล (฿${widget.job.price!.toStringAsFixed(2)})');
+        return;
+      }
     }
 
     if (_isLoading) return;
@@ -356,6 +361,12 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
         }
       }
 
+      final String codPaymentMethod =
+          ((_qrTransferAmount != null && _qrTransferAmount! > 0) ||
+                  _slipImageFile != null)
+              ? 'QR'
+              : 'CASH';
+
       // ส่งข้อมูลปิดงาน
       await jobProvider.completeJob(
         widget.job.id,
@@ -364,6 +375,7 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
         proofLocation,
         deliveryTeam,
         collectedCod: codAmount,
+        codPaymentMethod: codPaymentMethod,
         customerId: widget.job.customerId,
         orderId: widget.job.localOrderId,
         slipImage: slipValue,

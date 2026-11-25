@@ -219,10 +219,14 @@ class _DriverQrScreenState extends State<DriverQrScreen>
     final qrAmount = effectiveQrAmount;
     if (_config == null || _config!.promptPayId.isEmpty) return null;
     final lockAmount = _isAmountLocked;
-    return PromptPayHelper.generatePayload(
-      _config!.promptPayId,
-      amount: lockAmount ? qrAmount : null,
-    );
+    try {
+      return PromptPayHelper.generatePayload(
+        _config!.promptPayId,
+        amount: lockAmount ? qrAmount : null,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _editQrAmount() async {

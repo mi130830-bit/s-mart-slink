@@ -35,13 +35,14 @@ extension PosApiJobExtension on PosApiService {
     return response as Map<String, dynamic>?;
   }
 
-  // 9. Pay COD Debt
-  Future<bool> payCodDebt({
+  // 9. Pay COD Debt (returns structured status so already-settled / transient errors don't vanish)
+  Future<({bool success, bool alreadySettled, String? error})> payCodDebtDetailed({
     required String jobId,
     required String customerId,
     required double amount,
     required String driverId,
     int? orderId,
+    String paymentMethod = 'CASH',
   }) async {
     try {
       await _sendRequest(
@@ -52,14 +53,37 @@ extension PosApiJobExtension on PosApiService {
           'customerId': customerId,
           'amount': amount,
           'driverId': driverId,
+          'paymentMethod': paymentMethod,
           if (orderId != null) 'orderId': orderId,
         },
       );
-      return true;
+      return (success: true, alreadySettled: false, error: null);
     } catch (e) {
+      final msg = e.toString();
+      final alreadySettled =
+          msg.contains('409') || msg.contains('ชำระครบแล้ว') || msg.contains('ยกเลิกแล้ว');
       debugPrint('❌ API COD Payment Error: $e');
-      return false;
+      return (success: false, alreadySettled: alreadySettled, error: msg);
     }
+  }
+
+  Future<bool> payCodDebt({
+    required String jobId,
+    required String customerId,
+    required double amount,
+    required String driverId,
+    int? orderId,
+    String paymentMethod = 'CASH',
+  }) async {
+    final res = await payCodDebtDetailed(
+      jobId: jobId,
+      customerId: customerId,
+      amount: amount,
+      driverId: driverId,
+      orderId: orderId,
+      paymentMethod: paymentMethod,
+    );
+    return res.success || res.alreadySettled;
   }
 
   // ✅ 12. ดึงประวัติงานส่งของ (delivery_history) จาก MySQL ผ่าน POS Backend API

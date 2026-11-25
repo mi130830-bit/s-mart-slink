@@ -303,18 +303,22 @@ class SyncService {
     // Step 2: COD Payment
     final double? collectedCod = (data['collectedCod'] as num?)?.toDouble();
     if (collectedCod != null && collectedCod > 0) {
-      log('$tag Syncing COD payment: $collectedCod baht');
-      final success = await PosApiService().payCodDebt(
+      final codMethod =
+          (data['codPaymentMethod']?.toString().isNotEmpty == true)
+              ? data['codPaymentMethod'].toString()
+              : (localSlipPath.isNotEmpty ? 'QR' : 'CASH');
+      log('$tag Syncing COD payment ($codMethod): $collectedCod baht');
+      final codRes = await PosApiService().payCodDebtDetailed(
         jobId: jobId,
         customerId: data['customerId']?.toString() ?? '',
         amount: collectedCod,
         driverId: driverUid,
         orderId: data['orderId'] as int?,
+        paymentMethod: codMethod,
       );
-      if (!success) {
-        // Do not complete/archive the job until the money is safely recorded.
+      if (!codRes.success && !codRes.alreadySettled) {
         // The queue will retry, and the API makes that retry idempotent by jobId.
-        throw StateError('COD payment was not recorded');
+        throw Exception('COD payment sync failed: ${codRes.error ?? "unknown"}');
       }
       log('$tag COD: SUCCESS');
     }

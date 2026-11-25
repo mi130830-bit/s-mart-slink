@@ -57,8 +57,9 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
     final authProvider = Provider.of<AuthenticationProvider>(context);
     final user = authProvider.currentUser;
     final roleName = user?.role.name.toLowerCase() ?? '';
-    final canAudit = roleName == 'admin' || roleName == 'hr' || roleName == 'requester';
     final isAdmin = authProvider.isUserAdmin;
+    final canUseSales = isAdmin || roleName == 'requester';
+    final canAudit = canUseSales || roleName == 'hr';
     final moneyFmt = NumberFormat('#,##0.00');
 
     return Scaffold(
@@ -127,7 +128,7 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
-                                    '฿${moneyFmt.format((_summary!['totalSales'] as num).toDouble())}',
+                                    '฿${moneyFmt.format(_asDouble(_summary!['totalSales']))}',
                                     style: const TextStyle(
                                         fontSize: 28,
                                         fontWeight: FontWeight.bold,
@@ -138,17 +139,15 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                                     children: [
                                       _buildPill(
                                         '💵 เงินสด',
-                                        moneyFmt.format((_summary!['cashTotal']
-                                                as num)
-                                            .toDouble()),
+                                        moneyFmt.format(
+                                            _asDouble(_summary!['cashTotal'])),
                                         Colors.green,
                                       ),
                                       const SizedBox(width: 8),
                                       _buildPill(
                                         '📋 สินเชื่อ',
-                                        moneyFmt.format((_summary!['creditTotal']
-                                                as num)
-                                            .toDouble()),
+                                        moneyFmt.format(
+                                            _asDouble(_summary!['creditTotal'])),
                                         Colors.orange,
                                       ),
                                     ],
@@ -160,13 +159,16 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                 const SizedBox(height: 16),
               ],
               // ── Menu Buttons ────────────────────────────────────
-              _buildMenuButton(
-                context,
-                title: 'หน้าขาย (POS)',
-                icon: Icons.point_of_sale,
-                color: Colors.teal,
-                onTap: () => _navigateTo(context, const CartScreen()),
-              ),
+              if (canUseSales) ...[
+                _buildMenuButton(
+                  context,
+                  title: 'หน้าขาย (POS)',
+                  icon: Icons.point_of_sale,
+                  color: Colors.teal,
+                  onTap: () => _navigateTo(context, const CartScreen()),
+                ),
+                const SizedBox(height: 20),
+              ],
               _buildMenuButton(
                 context,
                 title: 'เช็คราคา (Price Check)',
@@ -182,14 +184,17 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                 color: Colors.indigo,
                 onTap: () => _navigateTo(context, const PaintMixerScreen()),
               ),
-              const SizedBox(height: 20),
-              _buildMenuButton(
-                context,
-                title: 'ประวัติบิลขาย (Sales Bills)',
-                icon: Icons.receipt_long,
-                color: Colors.deepPurple,
-                onTap: () => _navigateTo(context, const SalesOrderHistoryScreen()),
-              ),
+              if (canUseSales) ...[
+                const SizedBox(height: 20),
+                _buildMenuButton(
+                  context,
+                  title: 'ประวัติบิลขาย (Sales Bills)',
+                  icon: Icons.receipt_long,
+                  color: Colors.deepPurple,
+                  onTap: () =>
+                      _navigateTo(context, const SalesOrderHistoryScreen()),
+                ),
+              ],
               if (canAudit) ...[
                 const SizedBox(height: 20),
                 _buildMenuButton(
@@ -201,15 +206,14 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                       _navigateTo(context, const StockAuditCategoryScreen()),
                 ),
               ],
-              if (canAudit) ...[
+              if (canUseSales) ...[
                 const SizedBox(height: 20),
                 _buildMenuButton(
                   context,
                   title: 'เช็คสต๊อก (Stock Check)',
                   icon: Icons.inventory,
                   color: const Color(0xFF1E88E5),
-                  onTap: () =>
-                      _navigateTo(context, const StockCheckScreen()),
+                  onTap: () => _navigateTo(context, const StockCheckScreen()),
                 ),
               ],
               const SizedBox(height: 20),
@@ -275,5 +279,10 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
         ),
       ),
     );
+  }
+
+  double _asDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '') ?? 0.0;
   }
 }

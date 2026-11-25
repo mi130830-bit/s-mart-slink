@@ -38,7 +38,7 @@ class AuthHttpClient extends http.BaseClient {
     }
 
     final response = await _inner.send(request);
-    if ((response.statusCode == 401 || response.statusCode == 403) &&
+    if (response.statusCode == 401 &&
         retryRequest != null &&
         !_isAuthEndpoint(request.url)) {
       final prefs = await SharedPreferences.getInstance();

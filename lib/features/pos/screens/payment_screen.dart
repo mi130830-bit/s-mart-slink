@@ -249,12 +249,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
               'ยอดสุทธิจาก POS ฿${completedGrandTotal.toStringAsFixed(2)} • เงินทอน ฿${change.toStringAsFixed(2)}');
         }
       } else {
+        _checkoutRequestId ??= const Uuid().v4();
         orderId = await _repo.createOrder(
           totalAmount: total,
           items: items,
           customerId: cart.customer?.id,
           paymentMethod: _paymentMethod,
           note: note.isNotEmpty ? note : null,
+          idempotencyKey: _checkoutRequestId,
         );
       }
 

@@ -19,8 +19,12 @@ void main() {
 
       expect(international, domestic);
       expect(digitsOnly, domestic);
+      expect(domestic, contains('010212')); // Tag 01 = 12 for dynamic amount QR
       expect(domestic, contains('01130066921223385'));
       expect(domestic, contains('5406550.00'));
+
+      final staticQr = PromptPayHelper.generatePayload('0921223385');
+      expect(staticQr, contains('010211')); // Tag 01 = 11 for static QR
     });
 
     test('rejects an invalid phone number', () {
