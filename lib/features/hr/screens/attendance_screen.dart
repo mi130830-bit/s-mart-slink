@@ -15,6 +15,19 @@ part 'attendance_dialogs_part.dart';
 class AttendanceScreen extends StatefulWidget {
   final bool showLogoutButton;
 
+  static const int endOfDayMinutes = 16 * 60 + 40; // 16:40 น.
+  static const int halfDayFlexStartMinutes = 11 * 60 + 45; // 11:45 น.
+
+  static int effectiveEndOfDayMinutesForHoliday(
+      Map<String, dynamic>? holiday) {
+    final type =
+        (holiday?['holiday_type']?.toString() ?? '').trim().toUpperCase();
+    if (type == 'HALF_AFTERNOON' || type == 'HALF_DAY_AFTERNOON') {
+      return halfDayFlexStartMinutes;
+    }
+    return endOfDayMinutes;
+  }
+
   const AttendanceScreen({super.key, this.showLogoutButton = false});
 
   @override
@@ -22,14 +35,25 @@ class AttendanceScreen extends StatefulWidget {
 }
 
 class _AttendanceScreenState extends State<AttendanceScreen> {
-  static const int _endOfDayMinutes = 16 * 60 + 40; // 16:40 น.
-  static const int _halfDayFlexStartMinutes = 11 * 60 + 45; // 11:45 น.
+  static const int _halfDayFlexStartMinutes =
+      AttendanceScreen.halfDayFlexStartMinutes;
   static const int _halfDayFlexEndMinutes = 13 * 60 + 15; // 13:15 น.
 
   final AttendanceService _service = AttendanceService();
   AttendanceLog? _todayLog;
   Map<String, dynamic>? _todayLeave;
+  Map<String, dynamic>? _todayHoliday;
   bool _isLoading = true;
+
+  String get _todayHolidayType =>
+      (_todayHoliday?['holiday_type']?.toString() ?? '').trim().toUpperCase();
+
+  bool get _isTodayHalfAfternoonHoliday =>
+      _todayHolidayType == 'HALF_AFTERNOON' ||
+      _todayHolidayType == 'HALF_DAY_AFTERNOON';
+
+  int get _effectiveEndOfDayMinutes =>
+      AttendanceScreen.effectiveEndOfDayMinutesForHoliday(_todayHoliday);
   String _timeString = '';
   Timer? _timer;
   Timer? _autoPollTimer;
@@ -89,9 +113,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     _isPollingServer = true;
     try {
       final todayLeave = await _service.fetchTodayLogFromServer(user.id);
+      final todayHoliday = _service.getCachedTodayHoliday(user.id);
       if (mounted) {
         setState(() {
           _todayLeave = todayLeave;
+          _todayHoliday = todayHoliday;
         });
       }
     } finally {
@@ -312,8 +338,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final now = DateTime.now();
     final nowMinutes = now.hour * 60 + now.minute;
 
-    // ก่อน 16:40 น. -> ต้องยื่นใบลากลับก่อนเวลา (เว้นแต่มีใบลาวันนี้ที่อนุมัติแล้ว)
-    if (nowMinutes < _endOfDayMinutes) {
+    // ก่อนเวลาเลิกงาน (16:40 น. หรือ 11:45 น. กรณีปิดร้านครึ่งบ่าย) -> ต้องยื่นใบลากลับก่อนเวลา
+    if (nowMinutes < _effectiveEndOfDayMinutes) {
       await _pollServer();
       if (!mounted) return;
       final leaveStatus = _todayLeave?['status']?.toString().toUpperCase();
@@ -462,6 +488,41 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       Text(_timeString,
                           style: const TextStyle(
                               fontSize: 48, fontWeight: FontWeight.bold)),
+                      if (_todayHoliday != null) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 24),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: _todayHolidayType == 'FULL_DAY'
+                                ? Colors.teal.shade50
+                                : Colors.orange.shade50,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: _todayHolidayType == 'FULL_DAY'
+                                  ? Colors.teal.shade300
+                                  : Colors.orange.shade300,
+                            ),
+                          ),
+                          child: Text(
+                            _isTodayHalfAfternoonHoliday
+                                ? '🌗 วันหยุดพิเศษ (ปิดครึ่งบ่าย): ${_todayHoliday!['name'] ?? ''} — ออกงานได้ตั้งแต่ 12:00 น.'
+                                : _todayHolidayType == 'HALF_MORNING' ||
+                                        _todayHolidayType == 'HALF_DAY_MORNING'
+                                    ? '🌗 วันหยุดพิเศษ (ปิดครึ่งเช้า): ${_todayHoliday!['name'] ?? ''} — เปิดบ่าย 12:00 น.'
+                                    : '🏖️ วันหยุดพิเศษ: ${_todayHoliday!['name'] ?? ''}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: _todayHolidayType == 'FULL_DAY'
+                                  ? Colors.teal.shade800
+                                  : Colors.orange.shade900,
+                            ),
+                          ),
+                        ),
+                      ],
                       if (_todayLog != null && !_todayLog!.isSynced) ...[
                         const SizedBox(height: 16),
                         // ignore: prefer_const_constructors
@@ -644,10 +705,12 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                               ),
                               if ((DateTime.now().hour * 60 +
                                       DateTime.now().minute) <
-                                  _endOfDayMinutes) ...[
+                                  _effectiveEndOfDayMinutes) ...[
                                 const SizedBox(height: 8),
                                 Text(
-                                  'ออกก่อน 16:40 น. ระบบจะให้เลือกใบลา (ลาป่วย/ลากิจ)',
+                                  _isTodayHalfAfternoonHoliday
+                                      ? 'วันปิดครึ่งบ่าย: กดออกงานปกติได้ตั้งแต่ 12:00 น. (ออกก่อน 11:45 น. ระบบจะให้เลือกใบลา)'
+                                      : 'ออกก่อน 16:40 น. ระบบจะให้เลือกใบลา (ลาป่วย/ลากิจ)',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: Colors.grey.shade600,

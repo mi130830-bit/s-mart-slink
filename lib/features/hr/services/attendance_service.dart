@@ -12,10 +12,16 @@ class AttendanceService {
   final IsarService _isarService = IsarService();
   final PosApiService _apiService = PosApiService();
   final Map<String, Map<String, dynamic>?> _todayLeaveCache = {};
+  final Map<String, Map<String, dynamic>?> _todayHolidayCache = {};
 
   Map<String, dynamic>? getCachedTodayLeave(String userId) {
     final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
     return _todayLeaveCache[_getSyncId(userId, today)];
+  }
+
+  Map<String, dynamic>? getCachedTodayHoliday(String userId) {
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    return _todayHolidayCache[_getSyncId(userId, today)];
   }
 
   // --- Store Config Cache (Keep Firestore for config if needed, or change to API) ---
@@ -157,6 +163,12 @@ class AttendanceService {
       await syncUnsyncedLogs(userId: userId);
       final response = await _apiService
           .getRaw('/hr/attendance/today?user_id=$userId&date=$today');
+
+      if (response != null && response is Map<String, dynamic>) {
+        final rawHoliday = response['today_holiday'];
+        _todayHolidayCache[syncId] =
+            rawHoliday is Map ? Map<String, dynamic>.from(rawHoliday) : null;
+      }
 
       if (response != null &&
           response is Map<String, dynamic> &&

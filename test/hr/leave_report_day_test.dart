@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:s_link/features/hr/models/leave_report_day.dart';
+import 'package:s_link/features/hr/screens/attendance_screen.dart';
 
 void main() {
   test('only approved leave contributes days, clipped to requested dates', () {
@@ -16,5 +17,21 @@ void main() {
       {'status': 'APPROVED', 'start_date': 'invalid', 'end_date': '2026-10-16'},
       {'status': 'APPROVED', 'start_date': '2026-10-17', 'end_date': '2026-10-16'},
     ], DateTime(2026, 10, 1), DateTime(2026, 10, 31)), isEmpty);
+  });
+
+  test('half-afternoon special holiday unlocks normal check-out from 11:45', () {
+    expect(AttendanceScreen.effectiveEndOfDayMinutesForHoliday(null), 16 * 60 + 40);
+    expect(
+      AttendanceScreen.effectiveEndOfDayMinutesForHoliday({'holiday_type': 'FULL_DAY'}),
+      16 * 60 + 40,
+    );
+    expect(
+      AttendanceScreen.effectiveEndOfDayMinutesForHoliday({'holiday_type': 'HALF_MORNING'}),
+      16 * 60 + 40,
+    );
+    expect(
+      AttendanceScreen.effectiveEndOfDayMinutesForHoliday({'holiday_type': 'HALF_AFTERNOON'}),
+      11 * 60 + 45,
+    );
   });
 }
