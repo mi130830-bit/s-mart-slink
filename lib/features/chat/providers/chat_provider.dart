@@ -210,11 +210,15 @@ class ChatProvider with ChangeNotifier {
           final meta = newMsg.metadata ?? {};
           final alertType = meta['alert_type']?.toString() ?? '';
           if (alertType.isNotEmpty) {
-            TaskReminderDialog.checkAndTriggerReminder(
-              alertType: alertType,
-              userRole: _myRole,
-              title: meta['alert_title']?.toString(),
-              message: newMsg.content,
+            unawaited(
+              TaskReminderDialog.checkAndTriggerReminder(
+                alertType: alertType,
+                userRole: _myRole,
+                userId: myUid,
+                onlyClockedInToday: meta['only_clocked_in_today'] == true,
+                title: meta['alert_title']?.toString(),
+                message: newMsg.content,
+              ),
             );
           }
 

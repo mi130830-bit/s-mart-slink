@@ -17,12 +17,25 @@ class AttendanceScreen extends StatefulWidget {
 
   static const int endOfDayMinutes = 16 * 60 + 40; // 16:40 น.
   static const int halfDayFlexStartMinutes = 11 * 60 + 45; // 11:45 น.
+  static final DateTime saturdayHalfDayEffectiveDate = DateTime(2026, 12, 5);
+
+  static bool isRegularHalfDaySaturday(DateTime date) {
+    final d = DateTime(date.year, date.month, date.day);
+    return !d.isBefore(saturdayHalfDayEffectiveDate) &&
+        d.weekday == DateTime.saturday;
+  }
 
   static int effectiveEndOfDayMinutesForHoliday(
-      Map<String, dynamic>? holiday) {
+    Map<String, dynamic>? holiday, {
+    DateTime? date,
+  }) {
     final type =
         (holiday?['holiday_type']?.toString() ?? '').trim().toUpperCase();
     if (type == 'HALF_AFTERNOON' || type == 'HALF_DAY_AFTERNOON') {
+      return halfDayFlexStartMinutes;
+    }
+    if ((type.isEmpty || holiday?['is_regular_half_day_saturday'] == true) &&
+        isRegularHalfDaySaturday(date ?? DateTime.now())) {
       return halfDayFlexStartMinutes;
     }
     return endOfDayMinutes;
@@ -48,9 +61,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   String get _todayHolidayType =>
       (_todayHoliday?['holiday_type']?.toString() ?? '').trim().toUpperCase();
 
+  bool get _isRegularHalfDaySaturday =>
+      _todayHoliday?['is_regular_half_day_saturday'] == true ||
+      (_todayHoliday == null &&
+          AttendanceScreen.isRegularHalfDaySaturday(DateTime.now()));
+
   bool get _isTodayHalfAfternoonHoliday =>
       _todayHolidayType == 'HALF_AFTERNOON' ||
-      _todayHolidayType == 'HALF_DAY_AFTERNOON';
+      _todayHolidayType == 'HALF_DAY_AFTERNOON' ||
+      _isRegularHalfDaySaturday;
 
   int get _effectiveEndOfDayMinutes =>
       AttendanceScreen.effectiveEndOfDayMinutesForHoliday(_todayHoliday);
@@ -300,6 +319,18 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     DateTime requestTime,
   ) {
     final minutes = requestTime.hour * 60 + requestTime.minute;
+    if (AttendanceScreen.isRegularHalfDaySaturday(requestTime)) {
+      final earlyMinutes = ((12 * 60) - minutes).clamp(0, 5 * 60);
+      int deductionHours = earlyMinutes ~/ 60;
+      if (earlyMinutes % 60 > 10) deductionHours += 1;
+      deductionHours = deductionHours.clamp(1, 5);
+      final totalDays = deductionHours / 10.0;
+      return (
+        leaveFormat: 'HOURLY',
+        totalDays: totalDays,
+        label: 'ออกก่อนเวลา (${totalDays.toStringAsFixed(1)} วัน • $deductionHours ชม.)',
+      );
+    }
     if (minutes >= _halfDayFlexStartMinutes &&
         minutes <= _halfDayFlexEndMinutes) {
       return (
@@ -488,7 +519,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                       Text(_timeString,
                           style: const TextStyle(
                               fontSize: 48, fontWeight: FontWeight.bold)),
-                      if (_todayHoliday != null) ...[
+                      if (_todayHoliday != null || _isRegularHalfDaySaturday) ...[
                         const SizedBox(height: 12),
                         Container(
                           margin: const EdgeInsets.symmetric(horizontal: 24),
@@ -506,12 +537,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             ),
                           ),
                           child: Text(
-                            _isTodayHalfAfternoonHoliday
-                                ? '🌗 วันหยุดพิเศษ (ปิดครึ่งบ่าย): ${_todayHoliday!['name'] ?? ''} — ออกงานได้ตั้งแต่ 12:00 น.'
-                                : _todayHolidayType == 'HALF_MORNING' ||
-                                        _todayHolidayType == 'HALF_DAY_MORNING'
-                                    ? '🌗 วันหยุดพิเศษ (ปิดครึ่งเช้า): ${_todayHoliday!['name'] ?? ''} — เปิดบ่าย 12:00 น.'
-                                    : '🏖️ วันหยุดพิเศษ: ${_todayHoliday!['name'] ?? ''}',
+                            _isRegularHalfDaySaturday
+                                ? '🌗 วันเสาร์ทำงานครึ่งวันเช้า — กดออกงานปกติได้ตั้งแต่ 11:45 น. (เลิกงาน 12:00 น.)'
+                                : _isTodayHalfAfternoonHoliday
+                                    ? '🌗 วันหยุดพิเศษ (ปิดครึ่งบ่าย): ${_todayHoliday!['name'] ?? ''} — ออกงานได้ตั้งแต่ 12:00 น.'
+                                    : _todayHolidayType == 'HALF_MORNING' ||
+                                            _todayHolidayType ==
+                                                'HALF_DAY_MORNING'
+                                        ? '🌗 วันหยุดพิเศษ (ปิดครึ่งเช้า): ${_todayHoliday!['name'] ?? ''} — เปิดบ่าย 12:00 น.'
+                                        : '🏖️ วันหยุดพิเศษ: ${_todayHoliday!['name'] ?? ''}',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 13,
@@ -708,9 +742,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                   _effectiveEndOfDayMinutes) ...[
                                 const SizedBox(height: 8),
                                 Text(
-                                  _isTodayHalfAfternoonHoliday
-                                      ? 'วันปิดครึ่งบ่าย: กดออกงานปกติได้ตั้งแต่ 12:00 น. (ออกก่อน 11:45 น. ระบบจะให้เลือกใบลา)'
-                                      : 'ออกก่อน 16:40 น. ระบบจะให้เลือกใบลา (ลาป่วย/ลากิจ)',
+                                  _isRegularHalfDaySaturday
+                                      ? 'วันเสาร์ครึ่งวันเช้า: กดออกงานปกติได้ตั้งแต่ 11:45 น. (ออกก่อน 11:45 น. ระบบจะให้เลือกใบลา)'
+                                      : _isTodayHalfAfternoonHoliday
+                                          ? 'วันปิดครึ่งบ่าย: กดออกงานปกติได้ตั้งแต่ 12:00 น. (ออกก่อน 11:45 น. ระบบจะให้เลือกใบลา)'
+                                          : 'ออกก่อน 16:40 น. ระบบจะให้เลือกใบลา (ลาป่วย/ลากิจ)',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: Colors.grey.shade600,

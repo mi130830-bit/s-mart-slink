@@ -4,11 +4,59 @@ import 'package:s_link/main.dart';
 import 'package:s_link/features/auth/models/user_role.dart';
 import 'package:s_link/features/chat/providers/chat_provider.dart';
 import 'package:s_link/features/chat/screens/team_chat_screen.dart';
+import 'package:s_link/features/hr/services/attendance_service.dart';
 import 'package:s_link/features/pos/screens/stock_check_screen.dart';
 
 /// Popup Dialog สำหรับแจ้งเตือนภารกิจสำคัญ (เช่น เช็คของหลังบ้านวันเสาร์, ทำความสะอาดหน้าร้าน 16:00 น.)
 class TaskReminderDialog {
   static bool _isDialogShowing = false;
+  static final DateTime saturdayHalfDayEffectiveDate = DateTime(2026, 12, 5);
+
+  /// ตรวจสอบว่าวันนั้นเริ่มใช้ตารางเวลาวันเสาร์ครึ่งวันเช้าแล้วหรือไม่ (ตั้งแต่ 5 ธ.ค. 2569)
+  static bool isHalfDayScheduleEffective(DateTime now) {
+    final d = DateTime(now.year, now.month, now.day);
+    return !d.isBefore(saturdayHalfDayEffectiveDate);
+  }
+
+  /// ช่วงเวลาแจ้งเตือนเช็คสต็อกหลังบ้านวันเสาร์:
+  /// - ก่อน 5 ธ.ค. 2569: 15:00 - 18:00 น.
+  /// - ตั้งแต่ 5 ธ.ค. 2569: 10:00 - 12:00 น.
+  static bool isSaturdayStockReminderWindow(DateTime now) {
+    if (now.weekday != DateTime.saturday) return false;
+    if (isHalfDayScheduleEffective(now)) {
+      return now.hour >= 10 && now.hour < 12;
+    }
+    return now.hour >= 15 && now.hour < 18;
+  }
+
+  /// ช่วงเวลาแจ้งเตือนทำความสะอาดหน้าร้าน:
+  /// - ก่อน 5 ธ.ค. 2569: จันทร์ - เสาร์ 16:00 - 18:00 น.
+  /// - ตั้งแต่ 5 ธ.ค. 2569: จันทร์ - ศุกร์ 16:00 - 18:00 น. / วันเสาร์ 10:00 - 12:00 น.
+  static bool isStorefrontCleaningWindow(DateTime now) {
+    if (now.weekday == DateTime.sunday) return false;
+    if (isHalfDayScheduleEffective(now) && now.weekday == DateTime.saturday) {
+      return now.hour >= 10 && now.hour < 12;
+    }
+    return now.hour >= 16 && now.hour < 18;
+  }
+
+  /// ตรวจสอบว่าพนักงานลงเวลาเข้างานวันนี้แล้วหรือยัง (ใช้คัดกรองการแจ้งเตือนวันเสาร์)
+  static Future<bool> hasClockedInToday(
+    String? userId, {
+    AttendanceService? attendanceService,
+  }) async {
+    if (userId == null || userId.isEmpty) return false;
+    try {
+      final svc = attendanceService ?? AttendanceService();
+      final localLog = await svc.getTodayLog(userId);
+      if (localLog?.checkInTime != null) return true;
+      await svc.fetchTodayLogFromServer(userId);
+      final syncedLog = await svc.getTodayLog(userId);
+      return syncedLog?.checkInTime != null;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// แสดง Popup เตือนเช็คสต็อกหลังบ้าน (สำหรับ Driver และ Admin)
   static void showSaturdayStockReminder({
@@ -191,7 +239,10 @@ class TaskReminderDialog {
               children: [
                 Text(
                   message ??
-                      'เวลา 16:00 น. ได้เวลาเก็บกวาด จัดเรียงสินค้าหน้าร้าน และทำความสะอาดพื้นที่ก่อนปิดร้านประจำวันครับ',
+                      ((isHalfDayScheduleEffective(DateTime.now()) &&
+                              DateTime.now().weekday == DateTime.saturday)
+                          ? 'วันนี้วันเสาร์ เวลา 10:00 น. ได้เวลาเก็บกวาด จัดเรียงสินค้าหน้าร้าน และทำความสะอาดพื้นที่ก่อนเลิกงานครึ่งวันครับ'
+                          : 'เวลา 16:00 น. ได้เวลาเก็บกวาด จัดเรียงสินค้าหน้าร้าน และทำความสะอาดพื้นที่ก่อนปิดร้านประจำวันครับ'),
                   style: const TextStyle(
                     fontSize: 14,
                     height: 1.5,
@@ -271,18 +322,28 @@ class TaskReminderDialog {
   }
 
   /// Helper สแกนและเด้งแจ้งเตือนตาม Role
-  static void checkAndTriggerReminder({
+  static Future<void> checkAndTriggerReminder({
     required String alertType,
     required UserRole? userRole,
+    String? userId,
+    bool onlyClockedInToday = false,
     String? title,
     String? message,
-  }) {
-    final ctx = RootAppSetup.navigatorKey.currentContext;
-    if (ctx == null) return;
+    DateTime? now,
+    Future<bool> Function(String? userId)? hasClockedInOverride,
+  }) async {
+    final current = now ?? DateTime.now();
 
     if (alertType == 'saturday_stock_reminder') {
-      // สำหรับ Driver หรือ Admin
+      // สำหรับ Driver หรือ Admin และตั้งแต่ 5 ธ.ค. 2569 เตือนเฉพาะคนที่เข้างานวันนี้
       if (userRole == UserRole.driver || userRole == UserRole.admin) {
+        if (onlyClockedInToday || isHalfDayScheduleEffective(current)) {
+          final clockedIn = await (hasClockedInOverride?.call(userId) ??
+              hasClockedInToday(userId));
+          if (!clockedIn) return;
+        }
+        final ctx = RootAppSetup.navigatorKey.currentContext;
+        if (ctx == null || !ctx.mounted) return;
         showSaturdayStockReminder(
           context: ctx,
           title: title,
@@ -290,8 +351,17 @@ class TaskReminderDialog {
         );
       }
     } else if (alertType == 'storefront_cleaning_reminder') {
-      // สำหรับ Requester หรือ Admin
+      // สำหรับ Requester หรือ Admin และวันเสาร์ (ตั้งแต่ 5 ธ.ค. 2569) เตือนเฉพาะคนที่เข้างานวันนี้
       if (userRole == UserRole.requester || userRole == UserRole.admin) {
+        if (onlyClockedInToday ||
+            (isHalfDayScheduleEffective(current) &&
+                current.weekday == DateTime.saturday)) {
+          final clockedIn = await (hasClockedInOverride?.call(userId) ??
+              hasClockedInToday(userId));
+          if (!clockedIn) return;
+        }
+        final ctx = RootAppSetup.navigatorKey.currentContext;
+        if (ctx == null || !ctx.mounted) return;
         showStorefrontCleaningReminder(
           context: ctx,
           title: title,

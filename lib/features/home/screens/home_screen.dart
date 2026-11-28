@@ -33,21 +33,28 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) {
         final user = Provider.of<AuthenticationProvider>(context, listen: false).currentUser;
         VersionCheckService.checkVersion(context, role: user?.role);
-        _checkScheduledTaskReminders(user?.role);
+        _checkScheduledTaskReminders(user?.role, userId: user?.id);
       }
     });
   }
 
-  Future<void> _checkScheduledTaskReminders(UserRole? role) async {
+  Future<void> _checkScheduledTaskReminders(
+    UserRole? role, {
+    String? userId,
+  }) async {
     if (role == null) return;
     try {
       final now = DateTime.now();
       final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final prefs = await SharedPreferences.getInstance();
 
-      // 1. วันเสาร์ เวลาตั้งแต่ 15:00 น. ถึง 18:00 น. เตือนเช็คของหลังบ้าน (สำหรับ Driver และ Admin)
-      if (now.weekday == DateTime.saturday && now.hour >= 15 && now.hour < 18) {
+      // 1. วันเสาร์เตือนเช็คสต็อกหลังบ้าน (ตั้งแต่ 5 ธ.ค. 2569: 10:00-12:00 น. และเฉพาะผู้ที่ลงเวลาเข้างานแล้ว)
+      if (TaskReminderDialog.isSaturdayStockReminderWindow(now)) {
         if (role == UserRole.driver || role == UserRole.admin) {
+          if (TaskReminderDialog.isHalfDayScheduleEffective(now)) {
+            final clockedIn = await TaskReminderDialog.hasClockedInToday(userId);
+            if (!clockedIn) return;
+          }
           final lastShownKey = 'last_sat_stock_reminder_$todayStr';
           final alreadyShown = prefs.getBool(lastShownKey) ?? false;
           if (!alreadyShown) {
@@ -59,9 +66,14 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       }
 
-      // 2. วันจันทร์-เสาร์ เวลาตั้งแต่ 16:00 น. ถึง 18:00 น. เตือนทำความสะอาดหน้าร้าน (สำหรับ Requester และ Admin)
-      if (now.weekday != DateTime.sunday && now.hour >= 16 && now.hour < 18) {
+      // 2. เตือนทำความสะอาดหน้าร้าน (จันทร์-ศุกร์ 16:00 น. / วันเสาร์ 10:00 น. เฉพาะผู้ที่ลงเวลาเข้างานแล้ว)
+      if (TaskReminderDialog.isStorefrontCleaningWindow(now)) {
         if (role == UserRole.requester || role == UserRole.admin) {
+          if (TaskReminderDialog.isHalfDayScheduleEffective(now) &&
+              now.weekday == DateTime.saturday) {
+            final clockedIn = await TaskReminderDialog.hasClockedInToday(userId);
+            if (!clockedIn) return;
+          }
           final lastShownKey = 'last_storefront_cleaning_$todayStr';
           final alreadyShown = prefs.getBool(lastShownKey) ?? false;
           if (!alreadyShown) {
