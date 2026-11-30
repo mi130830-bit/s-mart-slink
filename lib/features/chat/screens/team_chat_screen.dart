@@ -19,13 +19,23 @@ class TeamChatScreen extends StatefulWidget {
 
 class _TeamChatScreenState extends State<TeamChatScreen> {
   final TextEditingController _textController = TextEditingController();
-  final ScrollController _scrollController = ScrollController();
+  final ScrollController _scrollController = ScrollController(keepScrollOffset: false);
   final ImagePicker _picker = ImagePicker();
+  ChatProvider? _chatProvider;
+  String? _lastRenderedChannel;
+  int? _lastNewestMessageId;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _chatProvider = Provider.of<ChatProvider>(context, listen: false);
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final chatProvider = Provider.of<ChatProvider>(context, listen: false);
       final auth = Provider.of<AuthenticationProvider>(context, listen: false);
       final user = auth.currentUser;
@@ -34,14 +44,19 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
       }
       chatProvider.setChatOpen(true);
       chatProvider.loadMessages();
-      _scrollToBottom();
+      _scrollToBottom(instant: true);
     });
   }
 
   @override
   void dispose() {
     // Notify provider that chat is closed to resume unread count
-    Provider.of<ChatProvider>(context, listen: false).setChatOpen(false);
+    final chatProvider = _chatProvider;
+    if (chatProvider != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        chatProvider.setChatOpen(false);
+      });
+    }
     _textController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -50,14 +65,17 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
   void _switchChannel(String chId) {
     final chat = Provider.of<ChatProvider>(context, listen: false);
     chat.setActiveChannel(chId);
-    _scrollToBottom();
+    _scrollToBottom(instant: true);
   }
 
-  void _scrollToBottom() {
-    if (_scrollController.hasClients) {
+  void _scrollToBottom({bool instant = false}) {
+    if (!_scrollController.hasClients) return;
+    if (instant) {
+      _scrollController.jumpTo(0.0);
+    } else {
       _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent + 200,
-        duration: const Duration(milliseconds: 300),
+        0.0,
+        duration: const Duration(milliseconds: 250),
         curve: Curves.easeOut,
       );
     }
@@ -203,13 +221,29 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
     );
     final String activeChannelTitle = activeChannelData['label'] as String;
 
-    // Scroll to bottom when new messages arrive
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients &&
-          _scrollController.offset >= _scrollController.position.maxScrollExtent - 150) {
-        _scrollToBottom();
-      }
-    });
+    // Keep chat anchored at bottom (offset 0.0 on reversed ListView) on open,
+    // channel switch, initial load, and when new messages arrive near bottom.
+    final currentMsgs = chat.messages;
+    final int? newestMsgId = currentMsgs.isNotEmpty ? currentMsgs.last.id : null;
+    final bool channelChanged = _lastRenderedChannel != chat.activeChannel;
+    final bool initialBatchLoaded = _lastNewestMessageId == null && newestMsgId != null;
+    final bool newMsgArrived =
+        !channelChanged && !initialBatchLoaded && newestMsgId != _lastNewestMessageId;
+
+    _lastRenderedChannel = chat.activeChannel;
+    _lastNewestMessageId = newestMsgId;
+
+    if (channelChanged || initialBatchLoaded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scrollToBottom(instant: true);
+      });
+    } else if (newMsgArrived) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scrollController.hasClients && _scrollController.offset <= 150) {
+          _scrollToBottom();
+        }
+      });
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F6F9),
@@ -299,7 +333,10 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'โหลดข้อความใหม่',
-            onPressed: () => chat.loadMessages(refresh: true),
+            onPressed: () async {
+              await chat.loadMessages(refresh: true);
+              if (mounted) _scrollToBottom(instant: true);
+            },
           ),
         ],
       ),
@@ -341,19 +378,22 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
                 }
 
                 return ListView.builder(
+                  key: ValueKey('chat_list_${chat.activeChannel}'),
                   controller: _scrollController,
+                  reverse: true,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
                   itemCount: msgs.length,
                   itemBuilder: (context, index) {
-                    final msg = msgs[index];
+                    final chronologicalIndex = msgs.length - 1 - index;
+                    final msg = msgs[chronologicalIndex];
                     final isMe = msg.senderId == myUid && myUid.isNotEmpty;
 
-                    // Show date divider if first item or date changed
+                    // Show date divider if first chronological item or date changed
                     bool showDateDivider = false;
-                    if (index == 0) {
+                    if (chronologicalIndex == 0) {
                       showDateDivider = true;
                     } else {
-                      final prev = msgs[index - 1];
+                      final prev = msgs[chronologicalIndex - 1];
                       if (prev.createdAt.day != msg.createdAt.day ||
                           prev.createdAt.month != msg.createdAt.month ||
                           prev.createdAt.year != msg.createdAt.year) {
