@@ -26,7 +26,7 @@ class LocalDbService {
     log('$_tag Initializing database at: $path');
     return await openDatabase(
       path,
-      version: 7,
+      version: 8,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -88,6 +88,7 @@ class LocalDbService {
         jobType         TEXT,
         proofImagePath  TEXT,
         slipImagePath   TEXT,
+        customerSignatureBase64 TEXT,
         proofLat        REAL,
         proofLng        REAL,
         collectedCod    REAL,
@@ -177,6 +178,10 @@ class LocalDbService {
     if (oldVersion < 7) {
       await db.execute('ALTER TABLE sync_queue ADD COLUMN slipImagePath TEXT');
       await db.execute('ALTER TABLE local_jobs ADD COLUMN slipImagePath TEXT');
+    }
+    if (oldVersion < 8) {
+      await db.execute(
+          'ALTER TABLE sync_queue ADD COLUMN customerSignatureBase64 TEXT');
     }
   }
 
@@ -424,6 +429,7 @@ class LocalDbService {
       'jobType':           data['jobType'] ?? 'delivery',
       'proofImagePath':    data['localImagePath'] ?? '',
       'slipImagePath':     data['slipImagePath'] ?? data['slipImage'] ?? '',
+      'customerSignatureBase64': data['customerSignatureBase64'] ?? '',
       'proofLat':          data['lat'] ?? 0.0,
       'proofLng':          data['lng'] ?? 0.0,
       'collectedCod':      data['collectedCod'],

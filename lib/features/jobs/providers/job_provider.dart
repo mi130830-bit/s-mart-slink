@@ -417,7 +417,9 @@ class JobProvider with ChangeNotifier {
       String codPaymentMethod = 'CASH',
       String? customerId,
       int? orderId,
-      String? slipImage}) async {
+      String? slipImage,
+      String? customerSignatureBase64,
+      String? signerName}) async {
     try {
       final connectivityResult = await Connectivity().checkConnectivity();
       bool isOffline = connectivityResult.contains(ConnectivityResult.none);
@@ -449,6 +451,9 @@ class JobProvider with ChangeNotifier {
           if (customerId != null) 'customerId': customerId,
           if (orderId != null) 'orderId': orderId,
           if (slipImage != null && slipImage.isNotEmpty) 'slipImage': slipImage,
+          if (customerSignatureBase64 != null &&
+              customerSignatureBase64.isNotEmpty)
+            'customerSignatureBase64': customerSignatureBase64,
         };
 
         await SyncService().saveOfflineJob(jobData, ownerUid: driverUid);
@@ -494,6 +499,9 @@ class JobProvider with ChangeNotifier {
             if (customerId != null) 'customerId': customerId,
             if (orderId != null) 'orderId': orderId,
             if (slipImage != null && slipImage.isNotEmpty) 'slipImage': slipImage,
+            if (customerSignatureBase64 != null &&
+                customerSignatureBase64.isNotEmpty)
+              'customerSignatureBase64': customerSignatureBase64,
           }, ownerUid: driverUid);
           throw StateError(
               'บันทึกยอดเก็บเงินปลายทางไม่สำเร็จ ระบบได้สำรองข้อมูลเข้าคิวซิงค์อัตโนมัติแล้ว: ${codRes.error ?? ""}');
@@ -521,6 +529,8 @@ class JobProvider with ChangeNotifier {
         collectedCod: collectedCod,
         proofImage: proofImage,
         slipImage: slipImage,
+        customerSignatureBase64: customerSignatureBase64,
+        signerName: signerName,
       );
 
       // ── Update Firebase Signal ──────────────────────────────────────

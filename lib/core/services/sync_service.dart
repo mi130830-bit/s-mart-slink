@@ -382,6 +382,8 @@ class SyncService {
       'longitude': lng,
       'billImageUrl': downloadUrl,
       'slipImageUrl': slipDownloadUrl,
+      if ((data['customerSignatureBase64']?.toString() ?? '').isNotEmpty)
+        'customerSignatureBase64': data['customerSignatureBase64'].toString(),
       'deliveryTeam': deliveryTeam,
       'collectedCod': collectedCod,
     });

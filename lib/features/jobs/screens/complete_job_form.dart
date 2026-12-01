@@ -1,6 +1,7 @@
 // ไฟล์: lib/features/jobs/screens/complete_job_form.dart
 
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
@@ -20,6 +21,7 @@ import 'package:s_link/features/settings/screens/driver_qr_screen.dart';
 import 'package:s_link/features/jobs/screens/widgets/complete_job/proof_photo_card.dart';
 import 'package:s_link/features/jobs/screens/widgets/complete_job/cod_payment_card.dart';
 import 'package:s_link/features/jobs/screens/widgets/complete_job/admin_location_card.dart';
+import 'package:s_link/features/jobs/screens/customer_signature_screen.dart';
 
 export 'package:s_link/features/jobs/screens/widgets/complete_job/cod_payment_card.dart' show PaymentAction;
 
@@ -34,6 +36,9 @@ class CompleteJobForm extends StatefulWidget {
 class _CompleteJobFormState extends State<CompleteJobForm> {
   final List<File> _imageFiles = [];
   File? _slipImageFile;
+  String? _signatureBase64;
+  Uint8List? _signaturePreviewBytes;
+  String? _signerName;
   bool _isLoading = false;
   final _picker = ImagePicker();
 
@@ -197,6 +202,26 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
     }
   }
 
+  Future<bool> _captureCustomerSignature() async {
+    final res = await Navigator.push<SignatureCaptureResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CustomerSignatureScreen(
+          customerName: widget.job.customer.name,
+          totalAmount: widget.job.price,
+          orderId: widget.job.localOrderId,
+        ),
+      ),
+    );
+    if (res == null || !mounted) return false;
+    setState(() {
+      _signatureBase64 = res.base64Png;
+      _signaturePreviewBytes = res.pngBytes;
+      _signerName = res.signerName;
+    });
+    return true;
+  }
+
   Future<void> _getCurrentLocationAndSubmit() async {
     if (_isUnpaidJob && _paymentAction == null) {
       if (_scrollController.hasClients) {
@@ -208,6 +233,18 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
       }
       _showError('⚠️ บิลนี้ยังไม่ชำระเงิน กรุณาแตะเลือกในกรอบสีแดงด้านบนก่อนปิดงาน');
       return;
+    }
+
+    if (_isUnpaidJob &&
+        _paymentAction == PaymentAction.credit &&
+        (_signatureBase64 == null || _signatureBase64!.isEmpty)) {
+      final signed = await _captureCustomerSignature();
+      if (!signed || _signatureBase64 == null || _signatureBase64!.isEmpty) {
+        if (mounted) {
+          _showError('⚠️ กรุณาให้ลูกค้าเซ็นชื่อรับสินค้าก่อนปิดงานเงินเชื่อ');
+        }
+        return;
+      }
     }
 
     if (_isUnpaidJob && _paymentAction == PaymentAction.cod) {
@@ -223,7 +260,7 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
       }
     }
 
-    if (_isLoading) return;
+    if (!mounted || _isLoading) return;
     setState(() => _isLoading = true);
 
     try {
@@ -379,6 +416,8 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
         customerId: widget.job.customerId,
         orderId: widget.job.localOrderId,
         slipImage: slipValue,
+        customerSignatureBase64: _signatureBase64,
+        signerName: _signerName,
       );
 
       if (mounted) {
@@ -461,6 +500,89 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
               onPickSlip: _showSlipPickerOptions,
               onRemoveSlip: () => setState(() => _slipImageFile = null),
             ),
+
+            if (_isUnpaidJob && _paymentAction == PaymentAction.credit)
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.indigo.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: _signaturePreviewBytes != null
+                        ? Colors.green.shade400
+                        : Colors.indigo.shade300,
+                    width: 1.5,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              _signaturePreviewBytes != null
+                                  ? Icons.verified
+                                  : Icons.draw,
+                              color: _signaturePreviewBytes != null
+                                  ? Colors.green.shade700
+                                  : Colors.indigo.shade700,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              _signaturePreviewBytes != null
+                                  ? 'ลูกค้าเซ็นรับสินค้าแล้ว'
+                                  : 'ต้องให้ลูกค้าเซ็นรับสินค้า (เงินเชื่อ)',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ],
+                        ),
+                        TextButton.icon(
+                          onPressed: _isLoading ? null : _captureCustomerSignature,
+                          icon: Icon(
+                            _signaturePreviewBytes != null
+                                ? Icons.edit
+                                : Icons.draw,
+                            size: 18,
+                          ),
+                          label: Text(_signaturePreviewBytes != null
+                              ? 'เซ็นใหม่'
+                              : 'เปิดหน้าเซ็นชื่อ'),
+                        ),
+                      ],
+                    ),
+                    if (_signaturePreviewBytes != null) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        height: 90,
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.grey.shade300),
+                        ),
+                        child: Image.memory(
+                          _signaturePreviewBytes!,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ] else
+                      Text(
+                        'เมื่อกดปุ่มยืนยันปิดงานด้านล่าง ระบบจะเปิดหน้าให้ลูกค้าเซ็นชื่อรับของก่อนบันทึกอัตโนมัติครับ',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.indigo.shade800,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
 
             // 🏢 ตัวเลือกพิกัดสำหรับ Admin / ลูกค้า
             AdminLocationCard(

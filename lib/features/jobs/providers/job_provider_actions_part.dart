@@ -9,6 +9,8 @@ extension JobProviderActionsExt on JobProvider {
     double? collectedCod,
     String? proofImage,
     String? slipImage,
+    String? customerSignatureBase64,
+    String? signerName,
   }) async {
     final tag = '[JobProvider][_notifyPosBackend]';
     try {
@@ -55,6 +57,11 @@ extension JobProviderActionsExt on JobProvider {
         'billImageUrl': proofImage ?? data['proof_image'] ?? '',
         'slipImageUrl': slipImage ?? '',
         'collectedCod': collectedCod,
+        if (customerSignatureBase64 != null &&
+            customerSignatureBase64.isNotEmpty)
+          'customerSignatureBase64': customerSignatureBase64,
+        if (signerName != null && signerName.trim().isNotEmpty)
+          'signerName': signerName.trim(),
       });
 
       final result = await PosApiService().postRaw('/jobs/complete', body);
