@@ -29,6 +29,7 @@ class ShortageRepository {
 
       return products
           .map((p) => ProductSearchResult(
+                id: p.id,
                 name: p.name,
                 barcode: p.barcode,
               ))
@@ -43,9 +44,17 @@ class ShortageRepository {
   // 2. WRITE (Via API)
   // --------------------------------------------------------
 
-  Future<void> createShortage(String itemName, String reporterId) async {
+  Future<void> createShortage(
+    String itemName,
+    String reporterId, {
+    int? productId,
+  }) async {
     try {
-      await _apiService.createShortage(itemName, reporterId);
+      await _apiService.createShortage(
+        itemName,
+        reporterId,
+        productId: productId,
+      );
       log('✅ Created shortage via API: $itemName');
     } catch (e) {
       log('❌ Error creating shortage: $e');

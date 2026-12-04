@@ -138,8 +138,16 @@ class AlertLogProvider with ChangeNotifier {
   // ---------------------------------------------------------
 
   // 1. สร้างแจ้งเตือนของหมด (MySQL + Firestore Trigger)
-  Future<void> createAlert(String name, String uid) async {
-    await _shortageRepository.createShortage(name, uid);
+  Future<void> createAlert(
+    String name,
+    String uid, {
+    int? productId,
+  }) async {
+    await _shortageRepository.createShortage(
+      name,
+      uid,
+      productId: productId,
+    );
     // Refresh list immediately
     await _fetchOpenShortages(silent: true);
   }

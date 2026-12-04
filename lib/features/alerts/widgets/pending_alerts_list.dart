@@ -5,7 +5,8 @@ import 'package:s_link/features/alerts/models/shortage_log_model.dart';
 import 'package:s_link/features/pos/screens/scanner_screen.dart';
 
 class PendingAlertsList extends StatefulWidget {
-  final Future<void> Function(List<String> items) onSubmit;
+  final Future<void> Function(List<({String label, int? productId})> items)
+      onSubmit;
 
   const PendingAlertsList({
     super.key,
@@ -17,14 +18,14 @@ class PendingAlertsList extends StatefulWidget {
 }
 
 class _PendingAlertsListState extends State<PendingAlertsList> {
-  final List<String> _pendingItems = [];
+  final List<({String label, int? productId})> _pendingItems = [];
   bool _isSubmitting = false;
 
-  void _addItemToPending(String text) {
+  void _addItemToPending(String text, {int? productId}) {
     final cleanText = text.trim();
     if (cleanText.isNotEmpty) {
       setState(() {
-        _pendingItems.add(cleanText);
+        _pendingItems.add((label: cleanText, productId: productId));
       });
     }
   }
@@ -77,7 +78,7 @@ class _PendingAlertsListState extends State<PendingAlertsList> {
               },
               displayStringForOption: (option) => option.name,
               onSelected: (selection) {
-                _addItemToPending(selection.name);
+                _addItemToPending(selection.name, productId: selection.id);
               },
               fieldViewBuilder: (context, textController, focusNode, onFieldSubmitted) {
                 return Row(
@@ -168,7 +169,7 @@ class _PendingAlertsListState extends State<PendingAlertsList> {
               runSpacing: 8,
               children: _pendingItems.asMap().entries.map((entry) {
                 return InputChip(
-                  label: Text(entry.value),
+                  label: Text(entry.value.label),
                   onDeleted: () => _removeItemFromPending(entry.key),
                   deleteIcon: const Icon(Icons.close, size: 18),
                   backgroundColor: Colors.teal.shade50,

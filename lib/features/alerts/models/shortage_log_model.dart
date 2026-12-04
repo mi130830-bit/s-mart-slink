@@ -1,5 +1,6 @@
 class ShortageLogModel {
   final int id;
+  final int? productId;
   final String itemName;
   final String status; // 'open', 'ordered', 'done'
   final String? reportedBy;
@@ -8,6 +9,7 @@ class ShortageLogModel {
 
   ShortageLogModel({
     required this.id,
+    this.productId,
     required this.itemName,
     required this.status,
     this.reportedBy,
@@ -18,6 +20,9 @@ class ShortageLogModel {
   factory ShortageLogModel.fromMap(Map<String, dynamic> map) {
     return ShortageLogModel(
       id: int.parse(map['id'].toString()),
+      productId: map['product_id'] != null
+          ? int.tryParse(map['product_id'].toString())
+          : null,
       itemName: map['item_name'] ?? '',
       status: map['status'] ?? 'open',
       reportedBy: map['reported_by'],
@@ -31,13 +36,15 @@ class ShortageLogModel {
 }
 
 class ProductSearchResult {
+  final int? id;
   final String name;
   final String? barcode;
 
-  ProductSearchResult({required this.name, this.barcode});
+  ProductSearchResult({this.id, required this.name, this.barcode});
 
   factory ProductSearchResult.fromMap(Map<String, dynamic> map) {
     return ProductSearchResult(
+      id: map['id'] != null ? int.tryParse(map['id'].toString()) : null,
       name: map['name'].toString(),
       barcode: map['barcode']?.toString(),
     );

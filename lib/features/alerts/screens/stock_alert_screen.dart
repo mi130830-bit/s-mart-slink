@@ -29,7 +29,9 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
     });
   }
 
-  Future<void> _onSubmitPendingItems(List<String> items) async {
+  Future<void> _onSubmitPendingItems(
+    List<({String label, int? productId})> items,
+  ) async {
     try {
       final authProvider =
           Provider.of<AuthenticationProvider>(context, listen: false);
@@ -37,7 +39,13 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
           Provider.of<AlertLogProvider>(context, listen: false);
       final uid = authProvider.currentUser?.uid ?? 'unknown';
 
-      final futures = items.map((item) => alertProvider.createAlert(item, uid));
+      final futures = items.map(
+        (item) => alertProvider.createAlert(
+          item.label,
+          uid,
+          productId: item.productId,
+        ),
+      );
       await Future.wait(futures);
 
       if (mounted) {

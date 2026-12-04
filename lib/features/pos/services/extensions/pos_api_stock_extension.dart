@@ -71,13 +71,18 @@ extension PosApiStockExtension on PosApiService {
     }
   }
 
-  Future<void> createShortage(String itemName, String reporterId) async {
+  Future<void> createShortage(
+    String itemName,
+    String reporterId, {
+    int? productId,
+  }) async {
     await _sendRequest(
       method: 'POST',
       path: '/api/v1/shortages',
       body: {
         'itemName': itemName,
         'reporterId': reporterId,
+        if (productId != null && productId > 0) 'productId': productId,
       },
     );
   }
