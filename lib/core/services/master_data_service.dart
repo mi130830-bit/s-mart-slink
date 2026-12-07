@@ -15,8 +15,28 @@ class MasterDataService {
 
   final String _delivererCollection = 'deliverers';
 
-  // ดึงรายการ Deliverer ทั้งหมด (Future — cost optimized)
+  // ดึงรายการ Deliverer จาก POS SQL (/employees/drivers) เป็นหลัก, Fallback Firestore เมื่อออฟไลน์
   Future<List<DelivererModel>> getDeliverersOnce() async {
+    try {
+      final response = await PosApiService().getRaw('/employees/drivers');
+      if (response is Map && response['drivers'] is List) {
+        final list = (response['drivers'] as List)
+            .whereType<Map>()
+            .map(
+              (d) => DelivererModel(
+                id: d['id']?.toString() ?? '',
+                name: d['name']?.toString() ?? 'Unknown',
+                isActive: true,
+              ),
+            )
+            .where((d) => d.id.isNotEmpty)
+            .toList()
+          ..sort((a, b) => a.name.compareTo(b.name));
+        if (list.isNotEmpty) return list;
+      }
+    } catch (e) {
+      log('⚠️ SQL getDeliverersOnce failed, fallback to Firestore: $e');
+    }
     final snapshot = await _firestore
         .collection(_delivererCollection)
         .orderBy('name', descending: false)

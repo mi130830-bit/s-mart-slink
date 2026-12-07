@@ -46,11 +46,31 @@ class UserApprovalScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('อนุมัติพนักงานใหม่ (Pending)'),
+        title: const Text('อนุมัติพนักงานใหม่ (Legacy Firebase)'),
         backgroundColor: Colors.teal,
         foregroundColor: Colors.white,
       ),
-      body: StreamBuilder<QuerySnapshot>(
+      body: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            color: Colors.amber.shade50,
+            child: Row(
+              children: [
+                Icon(Icons.info_outline, color: Colors.amber.shade900, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'ระบบหลักอยู่ที่ POS Desktop (MySQL): บัญชีพนักงานและสิทธิ์ (Role) จัดการที่เครื่อง POS เป็นหลัก หน้านี้ใช้ดู/เคลียร์บัญชีค้างอนุมัติเดิมใน Firebase เท่านั้น',
+                    style: TextStyle(fontSize: 12.5, color: Colors.amber.shade900),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: StreamBuilder<QuerySnapshot>(
         // Query ดึงเฉพาะคนที่ role == 'pending'
         stream: FirebaseFirestore.instance
             .collection('users')
@@ -206,6 +226,9 @@ class UserApprovalScreen extends StatelessWidget {
             },
           );
         },
+      ),
+          ),
+        ],
       ),
     );
   }

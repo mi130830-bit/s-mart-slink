@@ -39,6 +39,9 @@
 >    - **Minimize Complexity (เรียบง่ายและน้อยที่สุด)**: เขียนโค้ดให้กระชับและตรงจุดที่สุด ไม่สร้าง abstraction หรือสถาปัตยกรรมที่ซับซ้อนเกินจำเป็น โค้ดน้อยที่สุดที่แก้ปัญหาได้ดีที่สุด
 >    - **Surgical Precision Changes (ผ่าตัดเฉพาะจุด)**: แก้ไขเฉพาะบรรทัดที่จำเป็น ห้ามแตะต้องหรือจัดฟอร์แมตโค้ดรอบข้างที่ไม่เกี่ยวเด็ดขาด และต้องลบไฟล์ทดสอบ/ไฟล์ขยะของตนเองทิ้งเสมอ
 >    - **Strict Verification (ทดสอบก่อนจบงานเสมอ)**: กำหนดวิธีตรวจเช็คความถูกต้องที่วัดผลได้จริง (เช่น Static Analysis `flutter analyze`, DB Query ตรวจผล, Syntax Validation) ก่อนแจ้งเสร็จงานทุกครั้ง
+> 8. **POS Desktop (MySQL) เป็นระบบหลัก (POS Desktop as Master / Single Source of Truth)**:
+>    - **ให้ยึดโปรแกรม POS Desktop และฐานข้อมูล MySQL (`sorborikan`) เป็นระบบหลัก (Single Source of Truth) 100% เสมอ**
+>    - แอป S-Link และ Backend **ต้องผูก API, ชื่อ Role, รหัสวิธีชำระเงิน (`CASH`/`TRANSFER`/`MIXED`), รายชื่อพนักงาน/คนขับ/รถ, สต็อกเชื่อมโยง, แต้มสมาชิก และกติกา `delivery_history` (งาน Walk-in/Pickup ไม่ลงประวัติเที่ยวรถ) เข้าหา POS Desktop เป็นหลัก** ห้ามเขียนทับหรือยึด Firestore เดิมเป็นแหล่งข้อมูลหลักแทน POS เด็ดขาด (ใช้ Firestore เป็นเพียง Fallback เมื่อออฟไลน์หรือรองรับงานค้างเก่าเท่านั้น)
 
 
 ## 📱 ภาพรวมโปรเจกต์ (Project Overview)
