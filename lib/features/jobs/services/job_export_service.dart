@@ -28,13 +28,15 @@ class JobExportService {
         // หาคนขับ
         DeliveryTeamItem? driver;
         try {
-          driver = job.deliveryTeam.firstWhere((e) => e.type == 'driver');
+          driver = job.deliveryTeam
+              .firstWhere((e) => e.type == 'driver' || e.type == 'staff');
         } catch (_) {}
         
         // หารถ
         DeliveryTeamItem? car;
         try {
-          car = job.deliveryTeam.firstWhere((e) => e.type == 'car');
+          car = job.deliveryTeam
+              .firstWhere((e) => e.type == 'car' || e.type == 'vehicle');
         } catch (_) {}
 
         if (driver != null && car != null) {

@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:s_link/features/dashboard/widgets/pickup_job_card.dart';
-import 'package:s_link/features/jobs/models/job.dart';
-import 'package:s_link/features/jobs/services/job_service.dart';
+import 'package:s_link/features/jobs/providers/job_provider.dart';
 
 class PickupScreen extends StatefulWidget {
   const PickupScreen({super.key});
@@ -12,16 +12,13 @@ class PickupScreen extends StatefulWidget {
 }
 
 class _PickupScreenState extends State<PickupScreen> {
-  final JobService _jobService = JobService();
-  late Stream<List<Job>> _jobsStream;
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
-    _jobsStream = _jobService.getPickupJobs();
-    // Refresh UI every 5 minutes to update countdown timers
-    _timer = Timer.periodic(const Duration(minutes: 5), (timer) {
+    // Refresh UI every minute to update countdown timers
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
     });
   }
@@ -32,36 +29,32 @@ class _PickupScreenState extends State<PickupScreen> {
     super.dispose();
   }
 
-
   @override
   Widget build(BuildContext context) {
-    // กำหนดเวลาปัจจุบัน - 60 นาที (Jobs older than this will be hidden)
-    final expirationTime = DateTime.now().subtract(const Duration(minutes: 60));
-
     return Scaffold(
       appBar: AppBar(
-        title: const Text('รายการรับสินค้าเอง'),
+        title: const Text('รายการรับสินค้าเอง / Walk-in'),
         backgroundColor: Colors.white,
         foregroundColor: Colors.black,
         elevation: 1,
       ),
-      body: StreamBuilder<List<Job>>(
-        stream: _jobsStream,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+      body: Consumer<JobProvider>(
+        builder: (context, jobProvider, _) {
+          if (jobProvider.isLoading && jobProvider.pendingJobs.isEmpty) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (snapshot.hasError) {
+          if (jobProvider.pendingJobsError != null &&
+              jobProvider.activeYardPickupJobs.isEmpty) {
             return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const Icon(Icons.error_outline, size: 48, color: Colors.red),
                   const SizedBox(height: 16),
-                  Text('เกิดข้อผิดพลาด: ${snapshot.error}'),
+                  Text('เกิดข้อผิดพลาด: ${jobProvider.pendingJobsError}'),
                   const SizedBox(height: 16),
                   ElevatedButton(
-                    onPressed: () => setState(() {}),
+                    onPressed: () => jobProvider.refreshStreams(),
                     child: const Text('ลองใหม่'),
                   )
                 ],
@@ -69,41 +62,44 @@ class _PickupScreenState extends State<PickupScreen> {
             );
           }
 
-          final allJobs = snapshot.data ?? [];
-
-          // Filter out jobs created more than 10 minutes ago
-          final jobs = allJobs.where((job) {
-            return job.createdAt.isAfter(expirationTime);
-          }).toList();
+          final jobs = jobProvider.activeYardPickupJobs;
 
           if (jobs.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+            return RefreshIndicator(
+              onRefresh: () => jobProvider.refreshStreams(),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
                 children: [
-                  Icon(Icons.shopping_bag_outlined,
-                      size: 64, color: Colors.grey[300]),
-                  const SizedBox(height: 16),
-                  Text(
-                    'ไม่มีรายการรับสินค้า',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 16, color: Colors.grey[600]),
+                  SizedBox(height: MediaQuery.of(context).size.height * 0.25),
+                  Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.shopping_bag_outlined,
+                            size: 64, color: Colors.grey[300]),
+                        const SizedBox(height: 16),
+                        Text(
+                          'ไม่มีรายการลูกค้ารับสินค้า',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 16, color: Colors.grey[600]),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             );
           }
 
-          return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: jobs.length,
-            separatorBuilder: (ctx, i) => const Divider(),
-            itemBuilder: (context, index) {
-              final job = jobs[index];
-              return PickupJobCard(
-                job: job,
-              );
-            },
+          return RefreshIndicator(
+            onRefresh: () => jobProvider.refreshStreams(),
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              itemCount: jobs.length,
+              separatorBuilder: (ctx, i) => const Divider(),
+              itemBuilder: (context, index) => PickupJobCard(job: jobs[index]),
+            ),
           );
         },
       ),

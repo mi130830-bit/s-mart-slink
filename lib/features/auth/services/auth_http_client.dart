@@ -82,6 +82,23 @@ class AuthHttpClient extends http.BaseClient {
     }
   }
 
+  static Future<String?> ensureFreshToken(
+    Uri targetUri, {
+    bool force = false,
+  }) async {
+    final tempClient = http.Client();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return await AuthHttpClient(tempClient)._refreshAccessToken(
+        targetUri,
+        prefs,
+        force: force,
+      );
+    } finally {
+      tempClient.close();
+    }
+  }
+
   Future<String?> _performRefresh(
     Uri requestUri,
     SharedPreferences prefs,
@@ -101,10 +118,15 @@ class AuthHttpClient extends http.BaseClient {
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'refresh_token': refreshToken}),
       );
-      if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (response.statusCode == 401 || response.statusCode == 403) {
         await prefs.remove('jwt_token');
         await prefs.remove('refresh_token');
         return await _loginWithStoredCredentials(requestUri, prefs);
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        debugPrint(
+            '⚠️ AuthHttpClient: Transient refresh HTTP ${response.statusCode}; preserving tokens.');
+        return null;
       }
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final token = data['token']?.toString();

@@ -191,12 +191,15 @@ extension _PaymentOpsExt on _PaymentScreenState {
         }
       } else {
         _checkoutRequestId ??= const Uuid().v4();
+        final currentUid = int.tryParse(
+            context.read<AuthenticationProvider>().currentUser?.uid ?? '');
         orderId = await _repo.createOrder(
           totalAmount: total,
           items: items,
           customerId: cart.customer?.id,
           paymentMethod: _paymentMethod,
           note: note.isNotEmpty ? note : null,
+          userId: currentUid,
           idempotencyKey: _checkoutRequestId,
         );
       }

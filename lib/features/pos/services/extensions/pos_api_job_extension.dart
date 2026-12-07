@@ -43,6 +43,7 @@ extension PosApiJobExtension on PosApiService {
     required String driverId,
     int? orderId,
     String paymentMethod = 'CASH',
+    double? transferAmount,
   }) async {
     try {
       await _sendRequest(
@@ -54,16 +55,34 @@ extension PosApiJobExtension on PosApiService {
           'amount': amount,
           'driverId': driverId,
           'paymentMethod': paymentMethod,
+          if (transferAmount != null) 'transferAmount': transferAmount,
           if (orderId != null) 'orderId': orderId,
         },
       );
       return (success: true, alreadySettled: false, error: null);
     } catch (e) {
       final msg = e.toString();
-      final alreadySettled =
-          msg.contains('409') || msg.contains('ชำระครบแล้ว') || msg.contains('ยกเลิกแล้ว');
+      bool alreadySettled = false;
+      String cleanError = msg;
+      final start = msg.indexOf('{');
+      final end = msg.lastIndexOf('}');
+      bool parsedJson = false;
+      if (start != -1 && end > start) {
+        try {
+          final decoded = jsonDecode(msg.substring(start, end + 1));
+          if (decoded is Map<String, dynamic>) {
+            parsedJson = true;
+            alreadySettled = decoded['alreadySettled'] == true;
+            cleanError = decoded['error']?.toString() ?? msg;
+          }
+        } catch (_) {}
+      }
+      if (!parsedJson) {
+        alreadySettled =
+            msg.contains('ชำระครบแล้ว') || msg.contains('ยกเลิกแล้ว');
+      }
       debugPrint('❌ API COD Payment Error: $e');
-      return (success: false, alreadySettled: alreadySettled, error: msg);
+      return (success: false, alreadySettled: alreadySettled, error: cleanError);
     }
   }
 
@@ -74,6 +93,7 @@ extension PosApiJobExtension on PosApiService {
     required String driverId,
     int? orderId,
     String paymentMethod = 'CASH',
+    double? transferAmount,
   }) async {
     final res = await payCodDebtDetailed(
       jobId: jobId,
@@ -82,6 +102,7 @@ extension PosApiJobExtension on PosApiService {
       driverId: driverId,
       orderId: orderId,
       paymentMethod: paymentMethod,
+      transferAmount: transferAmount,
     );
     return res.success || res.alreadySettled;
   }

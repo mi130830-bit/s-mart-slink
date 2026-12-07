@@ -14,19 +14,40 @@ extension JobProviderActionsExt on JobProvider {
   }) async {
     final tag = '[JobProvider][_notifyPosBackend]';
     try {
-      log('$tag Fetching job data from Firestore for jobId=$jobId...');
-      final doc = await firestore.FirebaseFirestore.instance
-          .collection('jobs')
-          .doc(jobId)
-          .get();
-      if (!doc.exists) {
-        log('$tag Firestore doc not found, building payload from local data...');
+      Map<String, dynamic> data = {};
+      if (jobId.isNotEmpty && !jobId.startsWith('local_')) {
+        log('$tag Fetching job data from Firestore for jobId=$jobId...');
+        final doc = await firestore.FirebaseFirestore.instance
+            .collection('jobs')
+            .doc(jobId)
+            .get();
+        if (doc.exists && doc.data() != null) {
+          data = doc.data()!;
+        }
       }
-      final data = doc.data() ?? {};
 
-      final customer = data['customer'] as Map<String, dynamic>? ?? {};
+      Job? localFallback;
+      if (data.isEmpty && orderId != null && (_currentUser?.uid.isNotEmpty == true)) {
+        localFallback =
+            await _localRepo.getJobByOrderId(orderId, _currentUser!.uid);
+      }
+
+      Map<String, dynamic> customer = {};
+      final rawCust = data['customer'];
+      if (rawCust is Map) {
+        customer = Map<String, dynamic>.from(rawCust);
+      } else if (rawCust is String && rawCust.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawCust);
+          if (decoded is Map) customer = Map<String, dynamic>.from(decoded);
+        } catch (_) {}
+      }
+
       final double totalAmount =
-          (data['price'] as num?)?.toDouble() ?? collectedCod ?? 0.0;
+          double.tryParse(data['price']?.toString() ?? '') ??
+              localFallback?.price ??
+              collectedCod ??
+              0.0;
 
       List<String> drivers = [];
       String vehiclePlate = '';
@@ -36,8 +57,10 @@ extension JobProviderActionsExt on JobProvider {
           final name = m['name']?.toString() ?? '';
           if (name.isNotEmpty) drivers.add(name);
         } else if (vehiclePlate.isEmpty) {
-          vehiclePlate =
-              m['vehicle_plate']?.toString() ?? m['name']?.toString() ?? '';
+          vehiclePlate = m['licensePlate']?.toString() ??
+              m['vehicle_plate']?.toString() ??
+              m['name']?.toString() ??
+              '';
         }
       }
 
@@ -46,12 +69,16 @@ extension JobProviderActionsExt on JobProvider {
         'firebaseJobId': jobId,
         'driverName': drivers.join(', '),
         'vehiclePlate': vehiclePlate,
-        'customerName': customer['name'] ?? '',
-        'customerPhone': customer['phoneNumber'] ?? customer['phone'] ?? '',
-        'customerAddress': customer['address'] ?? '',
+        'customerName': customer['name'] ?? localFallback?.customer.name ?? '',
+        'customerPhone': customer['phoneNumber'] ??
+            customer['phone'] ??
+            localFallback?.customer.phoneNumber ??
+            '',
+        'customerAddress':
+            customer['address'] ?? localFallback?.customer.address ?? '',
         'totalAmount': totalAmount,
-        'jobType': data['job_type'] ?? 'delivery',
-        'note': data['details'] ?? '',
+        'jobType': data['job_type'] ?? localFallback?.jobType ?? 'delivery',
+        'note': data['details'] ?? localFallback?.details ?? '',
         'latitude': proofLocation.latitude,
         'longitude': proofLocation.longitude,
         'billImageUrl': proofImage ?? data['proof_image'] ?? '',
@@ -72,9 +99,49 @@ extension JobProviderActionsExt on JobProvider {
     }
   }
 
-  Future<void> completePickupJob(String jobId, String staffUid) async {
+  Future<void> completePickupJob(
+    Job job,
+    String staffUid, {
+    String staffName = '',
+  }) async {
     try {
-      await _jobService.completePickupJob(jobId, staffUid);
+      final orderId = job.localOrderId;
+      if (orderId != null && orderId > 0) {
+        try {
+          await PosApiService().postRaw('/jobs/complete', jsonEncode({
+            'orderId': orderId,
+            'firebaseJobId': job.id,
+            'driverName': staffName.isNotEmpty ? staffName : staffUid,
+            'vehiclePlate': '',
+            'customerName': job.customer.name,
+            'customerPhone': job.customer.phoneNumber,
+            'customerAddress': job.customer.address,
+            'totalAmount': job.price ?? 0.0,
+            'jobType': 'pickup',
+            'note': job.details ?? '',
+            'latitude': 0.0,
+            'longitude': 0.0,
+            'billImageUrl': '',
+            'slipImageUrl': '',
+          }));
+        } catch (e) {
+          log('[JobProvider] Pickup backend notify failed (non-fatal): $e');
+        }
+      }
+      if (!job.id.startsWith('local_')) {
+        await _jobService.completePickupJob(job.id, staffUid);
+      }
+      _locallyCompletedJobIds.add(job.id);
+      if (orderId != null) {
+        _locallyCompletedOrderIds.add(orderId);
+        final ownerUid = _currentUser?.uid;
+        if (ownerUid != null && ownerUid.isNotEmpty) {
+          await _localRepo.deleteJob(orderId, ownerUid);
+        }
+      }
+      _pendingJobs.removeWhere((j) => j.id == job.id);
+      _activeLocalJobs.removeWhere((j) => j.id == job.id);
+      _notifyListeners();
     } catch (e) {
       log('[JobProvider] Error completing pickup job: $e');
       rethrow;
@@ -130,6 +197,14 @@ extension JobProviderActionsExt on JobProvider {
   Future<List<String>> uploadJobImages(List<File> images) async {
     List<String> newUrls = [];
     for (var file in images) {
+      final uploaded = await PosApiService().uploadProofImage(
+        imageFile: file,
+        jobId: 'bill_${DateTime.now().millisecondsSinceEpoch}_${newUrls.length}',
+      );
+      if (uploaded != null && uploaded.isNotEmpty) {
+        newUrls.add(uploaded);
+        continue;
+      }
       final String fileName =
           'bills/${DateTime.now().millisecondsSinceEpoch}_${newUrls.length}.jpg';
       final ref =

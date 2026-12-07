@@ -133,22 +133,37 @@ class PosRepository {
     String? user,
     String? note,
   }) async {
-    // 1. API Only (Tunnel)
-    try {
-      debugPrint('🔄 Updating Stock via API Tunnel...');
-      for (var item in items) {
+    final succeeded = await updateStockReturningSucceeded(
+      items,
+      user: user,
+      note: note,
+    );
+    return succeeded.length == items.length;
+  }
+
+  /// ปรับสต็อกทีละรายการและคืนชุด productId ที่บันทึกสำเร็จ (ป้องกันพังกลางทางแล้วไม่แจ้งเตือน)
+  Future<Set<int>> updateStockReturningSucceeded(
+    List<Map<String, dynamic>> items, {
+    String? user,
+    String? note,
+  }) async {
+    final succeeded = <int>{};
+    debugPrint('🔄 Updating Stock via API Tunnel (${items.length} items)...');
+    for (final item in items) {
+      final pid = item['productId'] as int;
+      try {
         await _api.adjustStock(
-          productId: item['productId'],
+          productId: pid,
           newQuantity: (item['newStock'] as num).toDouble(),
           note: note ?? 'S-Link Stock Check (API)',
           user: user ?? 'App User',
         );
+        succeeded.add(pid);
+      } catch (e) {
+        debugPrint('❌ API Update Stock Failed for product #$pid: $e');
       }
-      return true;
-    } catch (e) {
-      debugPrint('❌ API Update Stock Failed: $e');
-      return false;
     }
+    return succeeded;
   }
 
   Future<bool> addStock(

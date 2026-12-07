@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:s_link/core/utils/jwt_token_helper.dart';
+import 'package:s_link/features/auth/services/auth_http_client.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
 import 'package:s_link/features/chat/models/chat_message.dart';
 
@@ -126,8 +128,17 @@ class ChatApiService {
     closeSse();
     _activeSseClient = http.Client();
 
+    final baseUri = await _posApi.buildUri('/api/v1/chat/stream');
+    if (baseUri == null) {
+      debugPrint('⚠️ [ChatApiService] SSE: Cannot resolve URI (base URL not set)');
+      return;
+    }
+
     final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('jwt_token') ?? '';
+    var token = prefs.getString('jwt_token') ?? '';
+    if (JwtTokenHelper.isExpiredOrExpiring(token)) {
+      token = await AuthHttpClient.ensureFreshToken(baseUri) ?? token;
+    }
 
     // ✅ Use buildUri for .local hostname resolution — same logic as all other API calls
     final sseQuery = <String, String>{'channel': channel, 'token': token};
@@ -165,6 +176,9 @@ class ChatApiService {
             }
           }
         }
+      } else if (response.statusCode == 401) {
+        debugPrint('🔄 [ChatApiService] SSE 401 — refreshing JWT for reconnect...');
+        await AuthHttpClient.ensureFreshToken(baseUri, force: true);
       } else {
         debugPrint('⚠️ [ChatApiService] SSE failed with status: ${response.statusCode}');
       }

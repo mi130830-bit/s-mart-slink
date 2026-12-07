@@ -44,12 +44,16 @@ class JwtTokenHelper {
       case 'HR':
         return UserRole.hr;
       case 'GAS_STATION':
+      case 'GASSTATION':
         return UserRole.gasStation;
-      case 'REQUESTER':
       case 'CASHIER':
+      case 'REQUESTER':
       case 'OFFICE':
-      default:
         return UserRole.requester;
+      case 'PENDING':
+        return UserRole.pending;
+      default:
+        return UserRole.unknown;
     }
   }
 }

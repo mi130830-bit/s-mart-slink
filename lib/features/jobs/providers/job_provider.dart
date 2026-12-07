@@ -39,19 +39,46 @@ class JobProvider with ChangeNotifier {
   List<Job> _driverAssignedJobs = [];
   List<Job> _legacyAssignedJobs = [];
   List<Job> _localAssignedJobs = [];
+  Set<String> _locallyCompletedJobIds = {};
+  Set<int> _locallyCompletedOrderIds = {};
   Map<String, dynamic> _summaryStats = {};
   bool _isLoading = false;
   bool _isSyncingDown = false;
   String? _pendingJobsError;
   UserModel? _currentUser;
 
-  List<Job> get pendingJobs => _pendingJobs;
+  bool _isLocallyCompleted(Job j) =>
+      j.status == 'completed' ||
+      _locallyCompletedJobIds.contains(j.id) ||
+      (j.localOrderId != null && _locallyCompletedOrderIds.contains(j.localOrderId));
+
+  List<Job> get pendingJobs =>
+      _pendingJobs.where((j) => !_isLocallyCompleted(j)).toList();
   List<Job> get completedJobs => _completedJobs;
   List<Job> get statsJobs => _statsJobs;
   List<Job> get activeLocalJobs => _activeLocalJobs;
   String? get pendingJobsError => _pendingJobsError;
   Map<String, dynamic> get summaryStats => _summaryStats;
   bool get isSyncingDown => _isSyncingDown;
+
+  /// รายการลูกค้ารับเองที่ร้าน & Walk-in ภายใน 60 นาที (ให้คนขับเห็นรายการสินค้าทันทีโดยไม่ต้องปล่อยรถ)
+  List<Job> get activeYardPickupJobs {
+    final cutoff = DateTime.now().subtract(const Duration(minutes: 60));
+    final Map<String, Job> map = {};
+    for (final j in _activeLocalJobs) {
+      if (j.isYardPickup && !_isLocallyCompleted(j) && j.createdAt.isAfter(cutoff)) {
+        map[j.id] = j;
+      }
+    }
+    for (final j in _pendingJobs) {
+      if (j.isYardPickup && !_isLocallyCompleted(j) && j.createdAt.isAfter(cutoff)) {
+        map[j.id] = j;
+      }
+    }
+    final list = map.values.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  }
 
   // Merge the local cache with Firestore assignment streams. The cache does
   // not always include assignment/approval fields, so it must never replace
@@ -80,7 +107,7 @@ class JobProvider with ChangeNotifier {
       jobMap[job.id] = job;
     }
 
-    final merged = jobMap.values.where((j) => j.status != 'completed').toList();
+    final merged = jobMap.values.where((j) => !_isLocallyCompleted(j)).toList();
     merged.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     log('[JobProvider] Serving ${merged.length} assigned jobs');
     return merged;
@@ -138,6 +165,9 @@ class JobProvider with ChangeNotifier {
         return;
       }
       _activeLocalJobs = await _localRepo.getActiveJobs(ownerUid);
+      _locallyCompletedJobIds = await _localRepo.getQueuedJobIds(ownerUid);
+      _locallyCompletedOrderIds =
+          await _localRepo.getCompletedOrQueuedOrderIds(ownerUid);
       log('[JobProvider] Loaded ${_activeLocalJobs.length} jobs from local DB');
       notifyListeners();
     } catch (e) {
@@ -189,6 +219,8 @@ class JobProvider with ChangeNotifier {
     _legacyAssignedJobs = [];
     _localAssignedJobs = [];
     _activeLocalJobs = [];
+    _locallyCompletedJobIds = {};
+    _locallyCompletedOrderIds = {};
     _isLoading = false;
     _pendingJobsError = null;
 
@@ -288,26 +320,23 @@ class JobProvider with ChangeNotifier {
         final existingIds = _pendingJobs.map((j) => j.id).toSet();
         final addedJobs = jobs.where((j) => !existingIds.contains(j.id)).toList();
 
-        final newDeliveryJobs = addedJobs.where((j) {
-          final isPickupType =
-              j.jobType == 'pickup' || j.jobType == 'customer_pickup';
-          final isWalkIn = j.customer.name.toLowerCase().contains('walk-in');
-          return !isPickupType && !isWalkIn;
-        }).toList();
-
-        final newPickupJobs = addedJobs.where((j) {
-          final isPickupType =
-              j.jobType == 'pickup' || j.jobType == 'customer_pickup';
-          final isWalkIn = j.customer.name.toLowerCase().contains('walk-in');
-          return isPickupType || isWalkIn;
-        }).toList();
+        final newDeliveryJobs =
+            addedJobs.where((j) => !j.isYardPickup).toList();
+        final newPickupJobs =
+            addedJobs.where((j) => j.isYardPickup).toList();
 
         if (role == 'driver') {
-          // 🚚 สำหรับคนขับ: แจ้งเตือนเฉพาะงานจัดส่งจริงเท่านั้น (ไม่แจ้งงานลูกค้ารับเอง)
           if (newDeliveryJobs.isNotEmpty) {
             NotificationService.showLocalNotification(
               title: '🚚 มีงานจัดส่งใหม่!',
               body: 'มีงานจัดส่งใหม่เข้ามา ${newDeliveryJobs.length} งาน',
+            );
+          }
+          if (newPickupJobs.isNotEmpty) {
+            NotificationService.showLocalNotification(
+              title: '📦 มีลูกค้ากำลังเข้าไปรับของ!',
+              body:
+                  'มีรายการลูกค้าเข้ารับของหลังบ้าน ${newPickupJobs.length} รายการ (แตะดูรายการสินค้า)',
             );
           }
         } else {
@@ -415,51 +444,56 @@ class JobProvider with ChangeNotifier {
       List<Map<String, dynamic>> deliveryTeamData,
       {double? collectedCod,
       String codPaymentMethod = 'CASH',
+      double? transferAmount,
       String? customerId,
       int? orderId,
       String? slipImage,
       String? customerSignatureBase64,
-      String? signerName}) async {
+      String? signerName,
+      bool forceOffline = false,
+      String? localProofFallback,
+      String? localSlipFallback}) async {
     try {
       final connectivityResult = await Connectivity().checkConnectivity();
-      bool isOffline = connectivityResult.contains(ConnectivityResult.none);
+      bool isOffline =
+          forceOffline || connectivityResult.contains(ConnectivityResult.none);
 
-      if (isOffline) {
-        log('[JobProvider] OFFLINE: Saving job locally first...');
+      Map<String, dynamic> buildOfflinePayload({
+        required String effectiveProof,
+        required String? effectiveSlip,
+      }) => {
+            'jobId': jobId,
+            'driverUid': driverUid,
+            'localImagePath': effectiveProof,
+            'lat': proofLocation.latitude,
+            'lng': proofLocation.longitude,
+            'timestamp': DateTime.now().toIso8601String(),
+            'deliveryTeam': deliveryTeamData,
+            if (collectedCod != null) 'collectedCod': collectedCod,
+            'codPaymentMethod': codPaymentMethod,
+            if (transferAmount != null) 'transferAmount': transferAmount,
+            if (customerId != null) 'customerId': customerId,
+            if (orderId != null) 'orderId': orderId,
+            if (effectiveSlip != null && effectiveSlip.isNotEmpty)
+              'slipImage': effectiveSlip,
+            if (customerSignatureBase64 != null &&
+                customerSignatureBase64.isNotEmpty)
+              'customerSignatureBase64': customerSignatureBase64,
+            if (signerName != null && signerName.trim().isNotEmpty)
+              'signerName': signerName.trim(),
+          };
 
-        // [M2] บันทึกลง Local SQLite ก่อน
-        if (orderId != null) {
-          await _localRepo.markCompleted(
-            orderId: orderId,
-            ownerUid: driverUid,
-            proofImagePath: proofImage,
-            proofLat: proofLocation.latitude,
-            proofLng: proofLocation.longitude,
-          );
-        }
-
-        final jobData = {
-          'jobId': jobId,
-          'driverUid': driverUid,
-          'localImagePath': proofImage,
-          'lat': proofLocation.latitude,
-          'lng': proofLocation.longitude,
-          'timestamp': DateTime.now().toIso8601String(),
-          'deliveryTeam': deliveryTeamData,
-          if (collectedCod != null) 'collectedCod': collectedCod,
-          'codPaymentMethod': codPaymentMethod,
-          if (customerId != null) 'customerId': customerId,
-          if (orderId != null) 'orderId': orderId,
-          if (slipImage != null && slipImage.isNotEmpty) 'slipImage': slipImage,
-          if (customerSignatureBase64 != null &&
-              customerSignatureBase64.isNotEmpty)
-            'customerSignatureBase64': customerSignatureBase64,
-        };
-
-        await SyncService().saveOfflineJob(jobData, ownerUid: driverUid);
-
-        // Optimistic UI update
-        _activeLocalJobs.removeWhere((j) => j.localOrderId == orderId);
+      void markCompletedInMemory() {
+        _locallyCompletedJobIds.add(jobId);
+        if (orderId != null) _locallyCompletedOrderIds.add(orderId);
+        _activeLocalJobs.removeWhere(
+            (j) => j.id == jobId || (orderId != null && j.localOrderId == orderId));
+        _pendingJobs.removeWhere(
+            (j) => j.id == jobId || (orderId != null && j.localOrderId == orderId));
+        _localAssignedJobs.removeWhere(
+            (j) => j.id == jobId || (orderId != null && j.localOrderId == orderId));
+        _legacyAssignedJobs.removeWhere(
+            (j) => j.id == jobId || (orderId != null && j.localOrderId == orderId));
         final index = _driverAssignedJobs.indexWhere((j) => j.id == jobId);
         if (index != -1) {
           _driverAssignedJobs[index] = _driverAssignedJobs[index].copyWith(
@@ -470,6 +504,36 @@ class JobProvider with ChangeNotifier {
           );
         }
         notifyListeners();
+      }
+
+      if (isOffline) {
+        log('[JobProvider] OFFLINE: Saving job locally first...');
+        final effectiveProof = proofImage.isNotEmpty
+            ? proofImage
+            : (localProofFallback ?? '');
+        final effectiveSlip = (slipImage != null && slipImage.isNotEmpty)
+            ? slipImage
+            : localSlipFallback;
+
+        if (orderId != null) {
+          await _localRepo.markCompleted(
+            orderId: orderId,
+            ownerUid: driverUid,
+            proofImagePath: effectiveProof,
+            proofLat: proofLocation.latitude,
+            proofLng: proofLocation.longitude,
+          );
+        }
+
+        await SyncService().saveOfflineJob(
+          buildOfflinePayload(
+            effectiveProof: effectiveProof,
+            effectiveSlip: effectiveSlip,
+          ),
+          ownerUid: driverUid,
+        );
+
+        markCompletedInMemory();
         log('[JobProvider] Offline job saved. Will sync when online.');
         return;
       }
@@ -483,26 +547,24 @@ class JobProvider with ChangeNotifier {
           driverId: driverUid,
           orderId: orderId,
           paymentMethod: codPaymentMethod,
+          transferAmount: transferAmount,
         );
         if (!codRes.success && !codRes.alreadySettled) {
           log('[JobProvider] COD failed for Job $jobId: ${codRes.error}');
-          await SyncService().saveOfflineJob({
-            'jobId': jobId,
-            'driverUid': driverUid,
-            'localImagePath': proofImage,
-            'lat': proofLocation.latitude,
-            'lng': proofLocation.longitude,
-            'timestamp': DateTime.now().toIso8601String(),
-            'deliveryTeam': deliveryTeamData,
-            'collectedCod': collectedCod,
-            'codPaymentMethod': codPaymentMethod,
-            if (customerId != null) 'customerId': customerId,
-            if (orderId != null) 'orderId': orderId,
-            if (slipImage != null && slipImage.isNotEmpty) 'slipImage': slipImage,
-            if (customerSignatureBase64 != null &&
-                customerSignatureBase64.isNotEmpty)
-              'customerSignatureBase64': customerSignatureBase64,
-          }, ownerUid: driverUid);
+          final effectiveProof = proofImage.isNotEmpty
+              ? proofImage
+              : (localProofFallback ?? '');
+          final effectiveSlip = (slipImage != null && slipImage.isNotEmpty)
+              ? slipImage
+              : localSlipFallback;
+          await SyncService().saveOfflineJob(
+            buildOfflinePayload(
+              effectiveProof: effectiveProof,
+              effectiveSlip: effectiveSlip,
+            ),
+            ownerUid: driverUid,
+          );
+          markCompletedInMemory();
           throw StateError(
               'บันทึกยอดเก็บเงินปลายทางไม่สำเร็จ ระบบได้สำรองข้อมูลเข้าคิวซิงค์อัตโนมัติแล้ว: ${codRes.error ?? ""}');
         }
@@ -520,34 +582,58 @@ class JobProvider with ChangeNotifier {
         log('[JobProvider] Job orderId=$orderId marked completed in local DB');
       }
 
-      // ── ส่ง API บันทึก delivery_history ───────────────────────────
-      await _notifyPosBackend(
-        jobId: jobId,
-        orderId: orderId,
-        deliveryTeamData: deliveryTeamData,
-        proofLocation: proofLocation,
-        collectedCod: collectedCod,
-        proofImage: proofImage,
-        slipImage: slipImage,
-        customerSignatureBase64: customerSignatureBase64,
-        signerName: signerName,
-      );
-
-      // ── Update Firebase Signal ──────────────────────────────────────
-      await _jobService.completeJob(jobId,
-          driverUid: driverUid,
-          proofImage: proofImage,
-          proofLocation: proofLocation,
+      // ── ส่ง API บันทึก delivery_history (ถ้าล้มเหลวให้เข้าคิวซิงค์อัตโนมัติ) ─
+      try {
+        await _notifyPosBackend(
+          jobId: jobId,
+          orderId: orderId,
           deliveryTeamData: deliveryTeamData,
-          collectedCod: collectedCod);
+          proofLocation: proofLocation,
+          collectedCod: collectedCod,
+          proofImage: proofImage,
+          slipImage: slipImage,
+          customerSignatureBase64: customerSignatureBase64,
+          signerName: signerName,
+        );
+      } catch (e) {
+        log('[JobProvider] _notifyPosBackend failed; queueing offline: $e');
+        final effectiveProof = proofImage.isNotEmpty
+            ? proofImage
+            : (localProofFallback ?? '');
+        final effectiveSlip = (slipImage != null && slipImage.isNotEmpty)
+            ? slipImage
+            : localSlipFallback;
+        await SyncService().saveOfflineJob(
+          buildOfflinePayload(
+            effectiveProof: effectiveProof,
+            effectiveSlip: effectiveSlip,
+          ),
+          ownerUid: driverUid,
+        );
+        markCompletedInMemory();
+        return;
+      }
+
+      // ── Update Firebase Signal (non-fatal & skip local_ SQLite-only jobs) ─
+      if (jobId.isNotEmpty && !jobId.startsWith('local_')) {
+        try {
+          await _jobService.completeJob(jobId,
+              driverUid: driverUid,
+              proofImage: proofImage,
+              proofLocation: proofLocation,
+              deliveryTeamData: deliveryTeamData,
+              collectedCod: collectedCod);
+        } catch (e) {
+          log('[JobProvider] Firebase completeJob signal skipped/failed (non-fatal): $e');
+        }
+      }
 
       // ── [M2] ลบงานออกจาก Local SQLite หลัง sync สำเร็จ ───────────
       if (orderId != null) {
         await _localRepo.deleteJob(orderId, driverUid);
-        _activeLocalJobs.removeWhere((j) => j.localOrderId == orderId);
-        notifyListeners();
-        log('[JobProvider] Job orderId=$orderId deleted from local DB after successful sync');
       }
+      markCompletedInMemory();
+      log('[JobProvider] Job orderId=$orderId cleaned up after successful sync');
 
       // ── GPS Status Update ────────────────────────────────────────────
       try {

@@ -180,10 +180,14 @@ class AttendanceService {
         final isar = await _isarService.db;
 
         await isar.writeTxn(() async {
-          final isarLog = await isar.attendanceLogIsars
-                  .filter()
-                  .syncIdEqualTo(syncId)
-                  .findFirst() ??
+          final existing = await isar.attendanceLogIsars
+              .filter()
+              .syncIdEqualTo(syncId)
+              .findFirst();
+          if (existing != null && !existing.isSynced) {
+            return; // Keep newer local offline attendance until synced
+          }
+          final isarLog = existing ??
               (AttendanceLogIsar()
                 ..syncId = syncId
                 ..userId = userId
@@ -380,7 +384,7 @@ class AttendanceService {
     final unsyncedLogs = await isar.attendanceLogIsars
         .filter()
         .isSyncedEqualTo(false)
-        .userIdEqualTo(userId)
+        .group((q) => q.userIdEqualTo(userId).or().userIdStartsWith('employee:'))
         .findAll();
 
     if (unsyncedLogs.isEmpty) return true;

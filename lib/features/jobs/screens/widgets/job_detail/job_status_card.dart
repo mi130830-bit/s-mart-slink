@@ -21,7 +21,7 @@ class JobStatusCard extends StatelessWidget {
     String text;
     IconData icon;
 
-    final bool isPickup = job.jobType == 'pickup' || job.jobType == 'customer_pickup';
+    final bool isPickup = job.isYardPickup;
 
     if (isCompleted) {
       cardColor = Colors.grey.shade800;

@@ -72,7 +72,7 @@ extension _StockCheckOpsExt on _StockCheckScreenState {
         debugPrint('⚠️ Cannot get auth user in StockCheck: $e');
       }
 
-      final success = await PosRepository().updateStock(
+      final succeededIds = await PosRepository().updateStockReturningSucceeded(
         stockUpdates,
         user: currentUserName,
         note: 'S-Link Stock Check (by $currentUserName)',
@@ -81,8 +81,8 @@ extension _StockCheckOpsExt on _StockCheckScreenState {
       if (!mounted) return;
       Navigator.pop(context);
 
-      final successCount = success ? stockUpdates.length : 0;
-      final failCount = success ? 0 : stockUpdates.length;
+      final successCount = succeededIds.length;
+      final failCount = stockUpdates.length - successCount;
 
       if (failCount == 0) {
         SnackbarUtils.showLeft(
@@ -94,10 +94,31 @@ extension _StockCheckOpsExt on _StockCheckScreenState {
           _countedStock.clear();
           _scannedProducts.clear();
         });
+      } else {
+        if (succeededIds.isNotEmpty) {
+          _applyState(() {
+            for (final pid in succeededIds) {
+              _countedStock.remove(pid);
+            }
+            _scannedProducts.removeWhere((p) => succeededIds.contains(p.id));
+          });
+          await _saveDraft();
+        }
+        if (!mounted) return;
+        SnackbarUtils.showLeft(
+          context,
+          '⚠️ บันทึกสำเร็จ $successCount รายการ • ล้มเหลว $failCount รายการ (กดบันทึกซ้ำเฉพาะรายการที่เหลือได้)',
+          isError: true,
+        );
       }
     } catch (e) {
       if (!mounted) return;
       Navigator.pop(context);
+      SnackbarUtils.showLeft(
+        context,
+        '❌ เกิดข้อผิดพลาดในการบันทึกสต๊อก: $e',
+        isError: true,
+      );
     } finally {
       if (mounted) _applyState(() => _isLoading = false);
     }

@@ -113,17 +113,27 @@ class _HomeScreenState extends State<HomeScreen> {
     } else if (roleName == 'admin' || roleName == 'hr' || roleName == 'driver') {
       return const MainDashboard();
     } else if (roleName == 'pending') {
-      return const Scaffold(
+      return Scaffold(
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.hourglass_top, size: 80, color: Colors.orange),
-              SizedBox(height: 20),
-              Text('บัญชีของคุณกำลังรอการอนุมัติ',
+              const Icon(Icons.hourglass_top, size: 80, color: Colors.orange),
+              const SizedBox(height: 20),
+              const Text('บัญชีของคุณกำลังรอการอนุมัติ',
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-              Text('กรุณาติดต่อ Admin เพื่อเปิดใช้งาน',
+              const Text('กรุณาติดต่อ Admin เพื่อเปิดใช้งาน',
                   style: TextStyle(color: Colors.grey)),
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                onPressed: () => authProvider.logout(),
+                icon: const Icon(Icons.logout),
+                label: const Text('ออกจากระบบ'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red,
+                  foregroundColor: Colors.white,
+                ),
+              ),
             ],
           ),
         ),
@@ -132,7 +142,22 @@ class _HomeScreenState extends State<HomeScreen> {
       return Scaffold(
         appBar: AppBar(title: const Text('Unknown Role')),
         body: Center(
-          child: Text('ไม่พบสิทธิ์การใช้งานสำหรับ: $roleName'),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text('ไม่พบสิทธิ์การใช้งานสำหรับ: $roleName'),
+              const SizedBox(height: 20),
+              ElevatedButton.icon(
+                onPressed: () => authProvider.logout(),
+                icon: const Icon(Icons.logout),
+                label: const Text('ออกจากระบบ'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }

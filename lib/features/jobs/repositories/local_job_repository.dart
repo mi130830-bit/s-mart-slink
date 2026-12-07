@@ -81,8 +81,12 @@ class LocalJobRepository {
     await _db.claimUnownedRecords(ownerUid);
   }
 
-  Future<void> reconcileActiveJobs(List<Map<String, dynamic>> activeApiJobs, {required String ownerUid}) async {
-    if (activeApiJobs.isEmpty) return;
+  Future<void> reconcileActiveJobs(
+    List<Map<String, dynamic>> activeApiJobs, {
+    required String ownerUid,
+    bool allowEmpty = false,
+  }) async {
+    if (activeApiJobs.isEmpty && !allowEmpty) return;
     final activeOrderIds = activeApiJobs
         .map((j) => int.tryParse(j['orderId']?.toString() ?? j['id']?.toString() ?? ''))
         .whereType<int>()
@@ -156,6 +160,12 @@ class LocalJobRepository {
     await _db.removeSyncItem(id);
   }
 
+  Future<Set<int>> getCompletedOrQueuedOrderIds(String ownerUid) =>
+      _db.getCompletedOrQueuedOrderIds(ownerUid);
+
+  Future<Set<String>> getQueuedJobIds(String ownerUid) =>
+      _db.getQueuedJobIds(ownerUid);
+
   // ═══════════════════════════════════════════════════
   // DIAGNOSTICS
   // ═══════════════════════════════════════════════════
@@ -227,10 +237,12 @@ class LocalJobRepository {
       }
     } catch (_) {}
 
+    final rawCustomerId = row['customerId']?.toString().trim() ?? '';
     return Job(
       id:             row['firebaseJobId']?.toString().isNotEmpty == true ? row['firebaseJobId'].toString() : 'local_$orderId',
       localOrderId:   orderId,
       status:         row['status']?.toString() ?? 'pending',
+      customerId:     rawCustomerId.isNotEmpty ? rawCustomerId : null,
       jobType:        row['jobType']?.toString() ?? 'delivery',
       paymentMethod:  row['paymentMethod']?.toString() ?? 'cash',
       price:          double.tryParse(row['totalAmount']?.toString() ?? '0') ?? 0.0,

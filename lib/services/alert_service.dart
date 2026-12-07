@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:s_link/main.dart';
 
 class AlertService {
   static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -11,7 +12,9 @@ class AlertService {
     required String type, // 'error', 'success', 'warning'
     Duration duration = const Duration(seconds: 3),
   }) {
-    final ctx = context ?? navigatorKey.currentContext;
+    final ctx = context ??
+        navigatorKey.currentContext ??
+        RootAppSetup.navigatorKey.currentContext;
     if (ctx == null) {
       debugPrint('⚠️ AlertService: Context is null, cannot show toast: $message');
       return;

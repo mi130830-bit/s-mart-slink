@@ -92,7 +92,6 @@ class _EditJobDialogState extends State<EditJobDialog> {
       'details': _detailsCtrl.text,
       'price': double.tryParse(_priceCtrl.text) ?? 0.0,
       'bill_image_urls': _currentImages,
-      'items': [], // Clear items to fallback to details view
       if (newLoc != null) 'destination_location': newLoc,
     };
 

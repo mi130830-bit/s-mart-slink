@@ -172,8 +172,8 @@ class CodPaymentCard extends StatelessWidget {
                 selectedForegroundColor: Colors.white,
                 backgroundColor: paymentAction == null ? Colors.white : null,
               ),
-              segments: const [
-                ButtonSegment(
+              segments: [
+                const ButtonSegment(
                   value: PaymentAction.cod,
                   label: Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
@@ -187,7 +187,10 @@ class CodPaymentCard extends StatelessWidget {
                 ),
                 ButtonSegment(
                   value: PaymentAction.credit,
-                  label: Padding(
+                  enabled: job.customerId != null &&
+                      job.customerId!.trim().isNotEmpty &&
+                      job.customerId != '0',
+                  label: const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Text(
                       '📝 เซ็นลงบัญชี\n(บิลเชื่อ)',
@@ -195,7 +198,7 @@ class CodPaymentCard extends StatelessWidget {
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                     ),
                   ),
-                  icon: Icon(Icons.edit_note),
+                  icon: const Icon(Icons.edit_note),
                 ),
               ],
               selected: paymentAction == null

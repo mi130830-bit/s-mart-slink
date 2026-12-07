@@ -171,23 +171,34 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     } else if (isLocal) {
       titleText = 'งาน ${widget.job.localOrderId ?? "(ออฟไลน์)"}';
     } else {
-      titleText = 'งาน #${widget.job.id.substring(0, 4).toUpperCase()}';
+      final shortId = widget.job.id.length >= 4
+          ? widget.job.id.substring(0, 4).toUpperCase()
+          : widget.job.id.toUpperCase();
+      titleText = 'งาน #$shortId';
     }
 
     final appBar = AppBar(
       title: Text(titleText),
       actions: [
-        // Delete button for Admin
-        if (authProvider.isUserAdmin && !authProvider.isUserDriver)
+        // Delete button for Admin (only on live Firestore jobs)
+        if (!isHistory && !isLocal && authProvider.isUserAdmin && !authProvider.isUserDriver)
           IconButton(
             icon: const Icon(Icons.delete, color: Colors.red),
             onPressed: () => _confirmDeleteJob(),
           ),
-        // Edit button for Admin or Requester
-        if (authProvider.isUserAdmin || authProvider.isUserRequester)
+        // Edit button for Admin or Cashier (only on live Firestore jobs)
+        if (!isHistory && !isLocal && (authProvider.isUserAdmin || authProvider.isUserRequester))
           IconButton(
             icon: const Icon(Icons.edit),
-            onPressed: () => _showEditJobDialog(widget.job),
+            onPressed: () {
+              final jp = Provider.of<JobProvider>(context, listen: false);
+              final liveJob = jp.pendingJobs
+                      .firstWhereOrNull((j) => j.id == widget.job.id) ??
+                  jp.driverAssignedJobs
+                      .firstWhereOrNull((j) => j.id == widget.job.id) ??
+                  widget.job;
+              _showEditJobDialog(liveJob);
+            },
           ),
       ],
     );
@@ -270,8 +281,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     final isRequester = authProvider.isUserRequester;
     final isDriver = authProvider.isUserDriver;
     final canApprove = authProvider.canApproveJobDeparture;
-    final isPickup = currentJob.jobType == 'pickup' ||
-        currentJob.jobType == 'customer_pickup';
+    final isPickup = currentJob.isYardPickup;
 
     String? driverNameDisplay;
     if (isCompleted || hasDriver) {
@@ -389,12 +399,33 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               canCompleteWithoutDepartureApproval: isDriver && isMyJob,
             ),
 
-          // 6. Departure approval button (Admin or Requester)
+          // 6. Departure approval button (Admin or Cashier — never for pickup/walk-in)
           if (canApprove &&
               !currentJob.isDepartureApproved &&
               !isCompleted &&
               !isPickup)
             _buildApprovalButton(masterDataProvider),
+
+          // 7. Optional quick-done button for yard pickup / walk-in (no truck approval needed)
+          if (isPickup && !isCompleted)
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton.icon(
+                onPressed: _isActionLoading
+                    ? null
+                    : () => _handleCompletePickup(currentJob, currentUser),
+                icon: const Icon(Icons.check_circle_outline),
+                label: const Text(
+                  'จัดของให้ลูกค้าเรียบร้อยแล้ว',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.purple.shade700,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -455,12 +486,32 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     );
   }
 
+  Future<void> _handleCompletePickup(Job job, dynamic currentUser) async {
+    setState(() => _isActionLoading = true);
+    try {
+      await Provider.of<JobProvider>(context, listen: false).completePickupJob(
+        job,
+        currentUser?.uid?.toString() ?? '',
+        staffName: currentUser?.name?.toString() ?? '',
+      );
+      if (!mounted) return;
+      SnackbarUtils.showLeft(context, '✅ จัดของให้ลูกค้าเรียบร้อยแล้ว');
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        SnackbarUtils.showLeft(context, 'บันทึกไม่สำเร็จ: $e', isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _isActionLoading = false);
+    }
+  }
+
   Widget _buildDeliveryTeamList(List<DeliveryTeamItem> team) {
     if (team.isEmpty) return const Text('-');
     return Card(
       child: Column(
         children: team.map((item) {
-          final isCar = item.type == 'car';
+          final isCar = item.type == 'car' || item.type == 'vehicle';
           return ListTile(
             leading: CircleAvatar(
               backgroundColor:
@@ -469,7 +520,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   color: isCar ? Colors.orange : Colors.blue),
             ),
             title: Text(item.name),
-            subtitle: Text(isCar ? 'พาหนะ' : 'พนักงาน'),
+            subtitle: Text(isCar ? 'ยานพาหนะ' : 'พนักงาน'),
           );
         }).toList(),
       ),

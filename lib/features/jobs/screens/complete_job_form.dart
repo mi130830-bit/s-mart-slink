@@ -378,31 +378,66 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
       final bool isOffline =
           connectivityResult.contains(ConnectivityResult.none);
 
+      final String localProofPath =
+          _imageFiles.isNotEmpty ? _imageFiles.first.path : '';
+      final String localSlipPath = _slipImageFile?.path ?? '';
+      bool forceOffline = false;
+
       String proofValue = '';
       if (_imageFiles.isNotEmpty) {
         if (isOffline) {
-          proofValue = _imageFiles.first.path;
+          proofValue = localProofPath;
           debugPrint('CompleteJobForm: Offline mode. Using local path for sync.');
         } else {
           proofValue = await _uploadProofImage();
+          if (proofValue.isEmpty) {
+            forceOffline = true;
+            proofValue = localProofPath;
+            debugPrint(
+                'CompleteJobForm: Proof upload failed on weak network; falling back to offline queue.');
+          }
         }
       }
 
       String slipValue = '';
       if (_slipImageFile != null) {
-        if (isOffline) {
-          slipValue = _slipImageFile!.path;
-          debugPrint('CompleteJobForm: Offline mode. Using local slip path for sync.');
+        if (isOffline || forceOffline) {
+          slipValue = localSlipPath;
+          debugPrint('CompleteJobForm: Offline/fallback mode. Using local slip path for sync.');
         } else {
           slipValue = await _uploadSlipImage();
+          if (slipValue.isEmpty) {
+            forceOffline = true;
+            if (proofValue.isEmpty) proofValue = localProofPath;
+            slipValue = localSlipPath;
+            debugPrint(
+                'CompleteJobForm: Slip upload failed on weak network; falling back to offline queue.');
+          }
         }
       }
 
-      final String codPaymentMethod =
-          ((_qrTransferAmount != null && _qrTransferAmount! > 0) ||
-                  _slipImageFile != null)
-              ? 'QR'
-              : 'CASH';
+      final bool hasQrTransfer =
+          (_qrTransferAmount != null && _qrTransferAmount! > 0) ||
+              _slipImageFile != null;
+      double? effectiveTransferAmount;
+      String codPaymentMethod = 'CASH';
+      if (hasQrTransfer) {
+        if (_qrTransferAmount != null && _qrTransferAmount! > 0) {
+          effectiveTransferAmount = codAmount != null
+              ? _qrTransferAmount!.clamp(0.0, codAmount)
+              : _qrTransferAmount;
+        } else {
+          effectiveTransferAmount = codAmount;
+        }
+        if (effectiveTransferAmount != null &&
+            codAmount != null &&
+            effectiveTransferAmount > 0.009 &&
+            effectiveTransferAmount < codAmount - 0.01) {
+          codPaymentMethod = 'MIXED';
+        } else {
+          codPaymentMethod = 'QR';
+        }
+      }
 
       // ส่งข้อมูลปิดงาน
       await jobProvider.completeJob(
@@ -413,16 +448,20 @@ class _CompleteJobFormState extends State<CompleteJobForm> {
         deliveryTeam,
         collectedCod: codAmount,
         codPaymentMethod: codPaymentMethod,
+        transferAmount: effectiveTransferAmount,
         customerId: widget.job.customerId,
         orderId: widget.job.localOrderId,
         slipImage: slipValue,
         customerSignatureBase64: _signatureBase64,
         signerName: _signerName,
+        forceOffline: forceOffline,
+        localProofFallback: localProofPath,
+        localSlipFallback: localSlipPath,
       );
 
       if (mounted) {
-        final message = isOffline
-            ? '✅ บันทึกงานไว้ออฟไลน์แล้ว (จะซิงค์เมื่อมีเน็ต)'
+        final message = (isOffline || forceOffline)
+            ? '✅ บันทึกงานและรูปเข้าคิวออฟไลน์แล้ว (จะซิงค์อัตโนมัติเมื่อสัญญาณพร้อม)'
             : '✅ ปิดงานเรียบร้อยแล้ว!';
 
         SnackbarUtils.showLeft(context, message);

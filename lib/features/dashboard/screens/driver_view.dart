@@ -129,7 +129,41 @@ class _DriverViewState extends State<DriverView> {
                 child: const Tab(
                     text: 'งานส่งของ', icon: Icon(Icons.local_shipping)),
               ),
-              const Tab(text: 'ลูกค้ามารับของ', icon: Icon(Icons.shopping_bag)),
+              Consumer<JobProvider>(
+                builder: (context, jp, _) {
+                  final count = jp.activeYardPickupJobs.length;
+                  return Tab(
+                    icon: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        const Icon(Icons.shopping_bag),
+                        if (count > 0)
+                          Positioned(
+                            top: -6,
+                            right: -10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 5, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: Colors.purple,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '$count',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    text: count > 0 ? 'ลูกค้ามารับของ ($count)' : 'ลูกค้ามารับของ',
+                  );
+                },
+              ),
               const Tab(
                   text: 'เช็คของหลังบ้าน', icon: Icon(Icons.construction)),
             ],
@@ -197,23 +231,19 @@ class _MyJobsTab extends StatelessWidget {
 
         // 1. งานมาใหม่
         final newJobs = jobProvider.pendingJobs.where((job) {
-          final isPickupType =
-              job.jobType == 'pickup' || job.jobType == 'customer_pickup';
-          final isWalkIn = job.customer.name.toLowerCase().contains('walk-in');
           final isAssignedToMe = _isAssignedToCurrentUser(job, authProvider);
           return !job.isDepartureApproved &&
               !isAssignedToMe &&
-              !isPickupType &&
-              !isWalkIn;
+              !job.isYardPickup;
         }).toList();
 
         // 2. งานกำลังดำเนินการ
-        final myActiveJobs = jobProvider.driverAssignedJobs.where((job) {
-          final isPickupType =
-              job.jobType == 'pickup' || job.jobType == 'customer_pickup';
-          final isWalkIn = job.customer.name.toLowerCase().contains('walk-in');
-          return !isPickupType && !isWalkIn;
-        }).toList();
+        final myActiveJobs = jobProvider.driverAssignedJobs
+            .where((job) => !job.isYardPickup)
+            .toList();
+
+        // 3. ลูกค้าเข้ามารับของเอง / Walk-in (แจ้งให้เห็นรายการโดยไม่ต้องปล่อยรถ)
+        final yardPickupJobs = jobProvider.activeYardPickupJobs;
 
         if (isLoading) {
           return const Center(child: CircularProgressIndicator());
@@ -223,7 +253,9 @@ class _MyJobsTab extends StatelessWidget {
           onRefresh: () async {
             await jobProvider.refreshStreams();
           },
-          child: (myActiveJobs.isEmpty && newJobs.isEmpty)
+          child: (myActiveJobs.isEmpty &&
+                  newJobs.isEmpty &&
+                  yardPickupJobs.isEmpty)
               ? ListView(
                   physics:
                       const AlwaysScrollableScrollPhysics(), // Allow refresh even if empty
@@ -250,6 +282,42 @@ class _MyJobsTab extends StatelessWidget {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(12),
                   children: [
+                    if (yardPickupJobs.isNotEmpty) ...[
+                      Card(
+                        color: Colors.purple.shade50,
+                        margin: const EdgeInsets.only(bottom: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(color: Colors.purple.shade300),
+                        ),
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: Colors.purple,
+                            child: Text(
+                              '${yardPickupJobs.length}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          title: Text(
+                            '📦 มีลูกค้ากำลังเข้าไปรับของ (${yardPickupJobs.length} รายการ)',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.purple.shade900,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'แตะเพื่อดูรายการสินค้าที่ลูกค้ากำลังมารับหลังบ้าน',
+                          ),
+                          trailing: const Icon(Icons.arrow_forward_ios,
+                              size: 16, color: Colors.purple),
+                          onTap: () =>
+                              DefaultTabController.of(context).animateTo(1),
+                        ),
+                      ),
+                    ],
                     if (myActiveJobs.isNotEmpty) ...[
                       _buildSectionHeader(
                           'งานกำลังดำเนินการ (${myActiveJobs.length})',

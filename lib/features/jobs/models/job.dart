@@ -44,13 +44,24 @@ class Job {
 
   bool get isPickup => jobType == 'pickup' || jobType == 'customer_pickup';
 
+  /// รายการรับของเองที่ลาน/หลังบ้าน (รวม Walk-in เพื่อแจ้งคนขับเห็นรายการสินค้าโดยไม่ต้องปล่อยรถ)
+  bool get isYardPickup {
+    if (isPickup) return true;
+    final n = customer.name.trim().toLowerCase();
+    return n.contains('walk-in') || customer.name.contains('ลูกค้า ทั่วไป');
+  }
+
   /// ตรวจสอบว่าบิลนี้จ่ายเงินแล้วที่ร้านหรือยัง
   bool get isPaid {
     final method = paymentMethod?.trim().toLowerCase() ?? '';
-    if (method == 'paid' || method == 'cash_paid' || method == 'promptpay' || method == 'transfer') {
+    if (method == 'paid' || method == 'cash_paid') {
       return true;
     }
     if (details != null && details!.contains('ชำระเงินแล้ว')) {
+      return true;
+    }
+    if ((method == 'promptpay' || method == 'transfer' || method == 'cash') &&
+        (price ?? 0) <= 0.01) {
       return true;
     }
     return false;
@@ -356,6 +367,8 @@ class Job {
     String? jobType,
     String? paymentMethod, // ✅ Param
     List<JobItem>? items, // ✅ Param
+    int? palletOutQty,
+    String? palletType,
   }) {
     return Job(
       id: id ?? this.id,
@@ -380,6 +393,8 @@ class Job {
       jobType: jobType ?? this.jobType,
       paymentMethod: paymentMethod ?? this.paymentMethod, // ✅ Assign
       items: items ?? this.items, // ✅ Assign
+      palletOutQty: palletOutQty ?? this.palletOutQty,
+      palletType: palletType ?? this.palletType,
     );
   }
 
@@ -407,6 +422,8 @@ class Job {
       'job_type': jobType, // ✅ Save jobType
       'payment_method': paymentMethod, // ✅ Save paymentMethod
       'items': items.map((e) => e.toJson()).toList(), // ✅ Save items
+      'pallet_out_qty': palletOutQty,
+      if (palletType != null) 'pallet_type': palletType,
     };
   }
 }

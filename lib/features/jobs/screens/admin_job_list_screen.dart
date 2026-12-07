@@ -537,7 +537,7 @@ class _AdminJobListScreenState extends State<AdminJobListScreen>
                       border: Border.all(color: Colors.green.shade200),
                     ),
                     child: Text(
-                      'คนขับ: ${job.deliveryTeam.firstWhere((e) => e.type != 'car', orElse: () => const DeliveryTeamItem(id: '', name: 'Unknown', type: 'driver')).name}',
+                      'คนขับ: ${job.deliveryTeam.firstWhere((e) => e.type != 'car' && e.type != 'vehicle', orElse: () => const DeliveryTeamItem(id: '', name: 'Unknown', type: 'driver')).name}',
                       style: TextStyle(
                           fontSize: 12,
                           color: Colors.green.shade700,

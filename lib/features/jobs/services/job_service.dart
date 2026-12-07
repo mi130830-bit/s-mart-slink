@@ -33,6 +33,7 @@ class JobService {
 
   Stream<List<Job>> getDriverAssignedJobs(List<String> driverIds) {
     final ids = driverIds.where((id) => id.isNotEmpty).toSet().toList();
+    if (ids.isEmpty) return Stream.value(const []);
     final Query<Map<String, dynamic>> query = ids.length == 1
         ? _firestore
             .collection(_jobCollection)
@@ -52,6 +53,7 @@ class JobService {
   // ✅ Legacy Stream: For old jobs that only have 'driver_id' (string) not array
   Stream<List<Job>> getLegacyDriverAssignedJobs(List<String> driverIds) {
     final ids = driverIds.where((id) => id.isNotEmpty).toSet().toList();
+    if (ids.isEmpty) return Stream.value(const []);
     final Query<Map<String, dynamic>> query = ids.length == 1
         ? _firestore
             .collection(_jobCollection)

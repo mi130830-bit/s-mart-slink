@@ -26,6 +26,7 @@ class _PriceCheckScreenState extends State<PriceCheckScreen> {
   PosProduct? _selectedProduct;
   String? _errorMessage;
   Timer? _debounceTimer;
+  int _searchSeq = 0;
 
   @override
   void initState() {
@@ -48,6 +49,7 @@ class _PriceCheckScreenState extends State<PriceCheckScreen> {
     _debounceTimer?.cancel();
     final text = query.trim();
     if (text.isEmpty) {
+      ++_searchSeq;
       setState(() {
         _products = [];
         _selectedProduct = null;
@@ -67,6 +69,7 @@ class _PriceCheckScreenState extends State<PriceCheckScreen> {
     final query = term.trim();
     if (query.isEmpty) return;
 
+    final seq = ++_searchSeq;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -78,7 +81,7 @@ class _PriceCheckScreenState extends State<PriceCheckScreen> {
 
     try {
       final results = await _repo.getAllProducts(searchTerm: query);
-      if (!mounted) return;
+      if (!mounted || seq != _searchSeq) return;
 
       if (results.isEmpty) {
         setState(() {
@@ -104,16 +107,17 @@ class _PriceCheckScreenState extends State<PriceCheckScreen> {
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && seq == _searchSeq) {
         setState(() => _errorMessage = 'เกิดข้อผิดพลาด: $e');
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && seq == _searchSeq) setState(() => _isLoading = false);
     }
   }
 
   void _resetSearch() {
     _debounceTimer?.cancel();
+    ++_searchSeq;
     _searchController.clear();
     _focusNode.requestFocus();
     setState(() {

@@ -615,7 +615,7 @@ class _DriverQrScreenState extends State<DriverQrScreen>
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
             child: Column(
               children: [
-                if (hasCod && _config != null && _config!.hasDynamic) ...[
+                if (hasCod) ...[
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
@@ -658,11 +658,14 @@ class _DriverQrScreenState extends State<DriverQrScreen>
                       width: double.infinity,
                       child: FilledButton.icon(
                         onPressed: () {
-                          Navigator.pop(context, effectiveQrAmount);
+                          Navigator.pop(
+                            context,
+                            effectiveQrAmount ?? widget.codAmount,
+                          );
                         },
                         icon: const Icon(Icons.check_circle),
                         label: Text(
-                          'บันทึกยอดโอนนี้ (฿${effectiveQrAmount!.toStringAsFixed(2)})',
+                          'บันทึกยอดโอนนี้ (฿${(effectiveQrAmount ?? widget.codAmount!).toStringAsFixed(2)})',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                         style: FilledButton.styleFrom(

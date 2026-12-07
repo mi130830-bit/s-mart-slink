@@ -26,7 +26,7 @@ class LocalDbService {
     log('$_tag Initializing database at: $path');
     return await openDatabase(
       path,
-      version: 8,
+      version: 9,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -48,6 +48,7 @@ class LocalDbService {
         totalAmount     REAL NOT NULL DEFAULT 0,
         note            TEXT,
         createdAt       TEXT,
+        customerId      TEXT,
         customerName    TEXT,
         customerPhone   TEXT,
         customerAddress TEXT,
@@ -89,9 +90,12 @@ class LocalDbService {
         proofImagePath  TEXT,
         slipImagePath   TEXT,
         customerSignatureBase64 TEXT,
+        signerName      TEXT,
         proofLat        REAL,
         proofLng        REAL,
         collectedCod    REAL,
+        codPaymentMethod TEXT,
+        transferAmount  REAL,
         deliveryTeamJson TEXT DEFAULT '[]',
         createdAt       TEXT NOT NULL,
         retryCount      INTEGER NOT NULL DEFAULT 0,
@@ -183,6 +187,12 @@ class LocalDbService {
       await db.execute(
           'ALTER TABLE sync_queue ADD COLUMN customerSignatureBase64 TEXT');
     }
+    if (oldVersion < 9) {
+      await db.execute('ALTER TABLE local_jobs ADD COLUMN customerId TEXT');
+      await db.execute('ALTER TABLE sync_queue ADD COLUMN codPaymentMethod TEXT');
+      await db.execute('ALTER TABLE sync_queue ADD COLUMN transferAmount REAL');
+      await db.execute('ALTER TABLE sync_queue ADD COLUMN signerName TEXT');
+    }
   }
 
   // ═══════════════════════════════════════════════════
@@ -209,6 +219,7 @@ class LocalDbService {
       'totalAmount':     double.tryParse(apiJob['totalAmount']?.toString() ?? '0') ?? 0.0,
       'note':            apiJob['note'] ?? '',
       'createdAt':       apiJob['createdAt'] ?? now,
+      'customerId':      customer['id']?.toString() ?? '',
       'customerName':    customer['name'] ?? '',
       'customerPhone':   customer['phone'] ?? '',
       'customerAddress': customer['address'] ?? '',
@@ -430,9 +441,12 @@ class LocalDbService {
       'proofImagePath':    data['localImagePath'] ?? '',
       'slipImagePath':     data['slipImagePath'] ?? data['slipImage'] ?? '',
       'customerSignatureBase64': data['customerSignatureBase64'] ?? '',
+      'signerName':        data['signerName']?.toString() ?? '',
       'proofLat':          data['lat'] ?? 0.0,
       'proofLng':          data['lng'] ?? 0.0,
       'collectedCod':      data['collectedCod'],
+      'codPaymentMethod':  data['codPaymentMethod']?.toString() ?? '',
+      'transferAmount':    (data['transferAmount'] as num?)?.toDouble(),
       'deliveryTeamJson':  jsonEncode(data['deliveryTeam'] ?? []),
       'createdAt':         DateTime.now().toIso8601String(),
       'syncStatus':        'pending',
@@ -514,10 +528,62 @@ class LocalDbService {
     final count = await db.update(
       'sync_queue',
       {'syncStatus': 'pending'},
-      where: 'ownerUid = ? AND syncStatus = ?',
-      whereArgs: [ownerUid, 'uploading'],
+      where: "ownerUid = ? AND (syncStatus = 'uploading' OR (syncStatus = 'failed' AND retryCount < 20))",
+      whereArgs: [ownerUid],
     );
-    if (count > 0) log('$_tag Recovered $count interrupted sync item(s)');
+    if (count > 0) log('$_tag Recovered $count interrupted/failed sync item(s)');
+  }
+
+  Future<Set<int>> getCompletedOrQueuedOrderIds(String ownerUid) async {
+    final db = await database;
+    final result = <int>{};
+    final localRows = await db.query(
+      'local_jobs',
+      columns: ['orderId'],
+      where: "ownerUid = ? AND (status = 'completed' OR proofImagePath IS NOT NULL)",
+      whereArgs: [ownerUid],
+    );
+    for (final r in localRows) {
+      final oid = int.tryParse(r['orderId']?.toString() ?? '');
+      if (oid != null) result.add(oid);
+    }
+    final queueRows = await db.query(
+      'sync_queue',
+      columns: ['orderId'],
+      where: "ownerUid = ? AND syncStatus IN ('pending', 'uploading', 'failed')",
+      whereArgs: [ownerUid],
+    );
+    for (final r in queueRows) {
+      final oid = int.tryParse(r['orderId']?.toString() ?? '');
+      if (oid != null) result.add(oid);
+    }
+    return result;
+  }
+
+  Future<Set<String>> getQueuedJobIds(String ownerUid) async {
+    final db = await database;
+    final result = <String>{};
+    final localRows = await db.query(
+      'local_jobs',
+      columns: ['firebaseJobId'],
+      where: "ownerUid = ? AND (status = 'completed' OR proofImagePath IS NOT NULL)",
+      whereArgs: [ownerUid],
+    );
+    for (final r in localRows) {
+      final jid = r['firebaseJobId']?.toString() ?? '';
+      if (jid.isNotEmpty) result.add(jid);
+    }
+    final queueRows = await db.query(
+      'sync_queue',
+      columns: ['jobId'],
+      where: "ownerUid = ? AND syncStatus IN ('pending', 'uploading', 'failed')",
+      whereArgs: [ownerUid],
+    );
+    for (final r in queueRows) {
+      final jid = r['jobId']?.toString() ?? '';
+      if (jid.isNotEmpty) result.add(jid);
+    }
+    return result;
   }
 
   Future<int> _getRetryCount(int id) async {

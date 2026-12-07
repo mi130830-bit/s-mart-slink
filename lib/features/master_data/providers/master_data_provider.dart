@@ -55,12 +55,18 @@ class MasterDataProvider with ChangeNotifier {
   }
 
   // --- Car Actions (ใช้โดย CarListScreen) ---
-  Future<void> addCar(String name, String licensePlate) async =>
-      await _masterDataService.addCar(name, licensePlate);
-  Future<void> updateCar(String id, String newName, String newPlate) async =>
-      await _masterDataService.updateCar(id, newName, newPlate);
-  Future<void> deleteCar(String id) async =>
-      await _masterDataService.deleteCar(id);
+  Future<void> addCar(String name, String licensePlate) async {
+    await _masterDataService.addCar(name, licensePlate);
+    await loadMasterData();
+  }
+  Future<void> updateCar(String id, String newName, String newPlate) async {
+    await _masterDataService.updateCar(id, newName, newPlate);
+    await loadMasterData();
+  }
+  Future<void> deleteCar(String id) async {
+    await _masterDataService.deleteCar(id);
+    await loadMasterData();
+  }
 
   // 1. ฟังก์ชันค้นหาลูกค้าจากเบอร์โทร — ดึงจาก SQL เป็นหลัก
   Future<Map<String, dynamic>?> findCustomerByPhone(String phone) async {

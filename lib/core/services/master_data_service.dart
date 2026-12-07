@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:developer';
 import 'package:s_link/features/master_data/models/deliverer.dart';
 import 'package:s_link/features/master_data/models/car.dart';
+import 'package:s_link/features/pos/services/pos_api_service.dart';
 
 class MasterDataService {
   FirebaseFirestore get _firestore => FirebaseFirestore.instance;
@@ -70,8 +71,18 @@ class MasterDataService {
 
   final String _carCollection = 'cars';
 
-  // ดึงรายการ Car ทั้งหมด (Future — cost optimized)
+  // ดึงรายการ Car ทั้งหมด (POS SQL เป็นหลัก, Fallback Firestore เมื่อออฟไลน์)
   Future<List<CarModel>> getCarsOnce() async {
+    try {
+      final sqlVehicles = await PosApiService().getVehicles();
+      if (sqlVehicles.isNotEmpty) {
+        final cars = sqlVehicles.map(CarModel.fromSqlMap).toList()
+          ..sort((a, b) => a.name.compareTo(b.name));
+        return cars;
+      }
+    } catch (e) {
+      log('⚠️ SQL getVehicles failed, fallback to Firestore: $e');
+    }
     final snapshot = await _firestore
         .collection(_carCollection)
         .orderBy('name', descending: false)
@@ -79,16 +90,19 @@ class MasterDataService {
     return snapshot.docs.map((doc) => CarModel.fromFirestore(doc)).toList();
   }
 
-  // 2. เพิ่ม Car ใหม่
+  // 2. เพิ่ม Car ใหม่ (POS SQL + best-effort Firestore mirror)
   Future<void> addCar(String name, String licensePlate) async {
     try {
-      final newCar = CarModel(
-        id: '',
-        name: name,
-        licensePlate: licensePlate,
-        isAvailable: true,
-      );
-      await _firestore.collection(_carCollection).add(newCar.toFirestore());
+      final ok = await PosApiService().addVehicle(name, licensePlate);
+      if (!ok) {
+        final newCar = CarModel(
+          id: '',
+          name: name,
+          licensePlate: licensePlate,
+          isAvailable: true,
+        );
+        await _firestore.collection(_carCollection).add(newCar.toFirestore());
+      }
       log('Car added: $name ($licensePlate)');
     } catch (e) {
       log('Error adding car: $e');
@@ -98,16 +112,22 @@ class MasterDataService {
 
   // 3. แก้ไขชื่อและทะเบียน
   Future<void> updateCar(String id, String newName, String newPlate) async {
-    await _firestore.collection(_carCollection).doc(id).update({
-      'name': newName,
-      'licensePlate': newPlate,
-    });
+    final ok = await PosApiService().updateVehicle(id, newName, newPlate);
+    if (!ok) {
+      await _firestore.collection(_carCollection).doc(id).update({
+        'name': newName,
+        'licensePlate': newPlate,
+      });
+    }
   }
 
   // 4. ลบ Car
   Future<void> deleteCar(String carId) async {
     try {
-      await _firestore.collection(_carCollection).doc(carId).delete();
+      final ok = await PosApiService().deleteVehicle(carId);
+      if (!ok) {
+        await _firestore.collection(_carCollection).doc(carId).delete();
+      }
       log('Car deleted: $carId');
     } catch (e) {
       log('Error deleting car: $carId');

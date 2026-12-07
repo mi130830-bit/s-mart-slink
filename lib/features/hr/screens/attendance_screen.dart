@@ -230,9 +230,41 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final storeLng = storeConfig['lng']!;
     final maxDistance = storeConfig['maxDistance']!;
 
-    Position position = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-    );
+    Position position;
+    try {
+      position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+    } catch (_) {
+      try {
+        position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            timeLimit: Duration(seconds: 6),
+          ),
+        );
+      } catch (e) {
+        log('AttendanceScreen: GPS timeout/error: $e');
+        scaffoldMessenger.showSnackBar(const SnackBar(
+          content: Text(
+              'ดึงสัญญาณ GPS ไม่สำเร็จ กรุณาขยับไปจุดที่โล่งขึ้นแล้วลองอีกครั้ง'),
+          duration: Duration(seconds: 4),
+        ));
+        return null;
+      }
+    }
+
+    if (position.isMocked) {
+      scaffoldMessenger.showSnackBar(const SnackBar(
+        content: Text(
+            'ไม่อนุญาตให้ใช้แอปจำลองพิกัด GPS (Mock Location) ในการลงเวลา'),
+        duration: Duration(seconds: 4),
+      ));
+      return null;
+    }
 
     double distanceInMeters = Geolocator.distanceBetween(
         storeLat, storeLng, position.latitude, position.longitude);
