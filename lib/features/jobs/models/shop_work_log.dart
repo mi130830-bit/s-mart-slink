@@ -36,6 +36,7 @@ class ShopWorkLogModel {
   final List<WorkItem> items; // รายละเอียดงานที่ทำ (Array of Map ใน Firestore)
   final String delivererId; // UID ของคนที่ทำงานนั้นๆ
   final String? delivererName; // ชื่อผู้บันทึกจาก POS API (ถ้ามี)
+  final String logType; // stock_check | material_used | production
   final DateTime loggedAt; // เวลาที่บันทึกงาน
 
   ShopWorkLogModel({
@@ -43,6 +44,7 @@ class ShopWorkLogModel {
     required this.items,
     required this.delivererId,
     this.delivererName,
+    this.logType = 'stock_check',
     required this.loggedAt,
   });
 
@@ -63,6 +65,7 @@ class ShopWorkLogModel {
       id: doc.id,
       delivererId: data['deliverer_id'] ?? '',
       delivererName: data['deliverer_name']?.toString(),
+      logType: data['log_type']?.toString() ?? 'stock_check',
       loggedAt: (data['logged_at'] as Timestamp).toDate(),
 
       // แปลง List ของ Map เป็น List ของ WorkItem Objects

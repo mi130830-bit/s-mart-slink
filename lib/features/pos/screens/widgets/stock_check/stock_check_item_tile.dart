@@ -4,6 +4,8 @@ import 'package:s_link/features/pos/models/pos_product.dart';
 class StockCheckItemTile extends StatelessWidget {
   final PosProduct product;
   final double count;
+  final bool addMode;
+  final VoidCallback onToggleAddMode;
   final ValueChanged<double> onUpdateCount;
   final VoidCallback onShowEditDialog;
   final VoidCallback onRemove;
@@ -13,6 +15,8 @@ class StockCheckItemTile extends StatelessWidget {
     super.key,
     required this.product,
     required this.count,
+    this.addMode = false,
+    required this.onToggleAddMode,
     required this.onUpdateCount,
     required this.onShowEditDialog,
     required this.onRemove,
@@ -60,7 +64,7 @@ class StockCheckItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sysStock = product.stockQuantity.toDouble();
-    final diff = count - sysStock;
+    final diff = addMode ? count : count - sysStock;
 
     return Container(
       color: diff != 0 ? Colors.yellow.shade50 : Colors.white,
@@ -89,8 +93,51 @@ class StockCheckItemTile extends StatelessWidget {
                         style: const TextStyle(fontSize: 12, color: Colors.grey),
                       ),
                     _buildImageStatusBadge(),
+                    InkWell(
+                      onTap: onToggleAddMode,
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: addMode
+                              ? Colors.orange.shade100
+                              : Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                              color: addMode
+                                  ? Colors.orange.shade400
+                                  : Colors.grey.shade300,
+                              width: 0.8),
+                        ),
+                        child: Text(
+                          addMode ? '✓ นับเพิ่ม (+)' : 'นับเพิ่ม (+)',
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: addMode
+                                  ? Colors.orange.shade900
+                                  : Colors.grey.shade700),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
+                if (product.linkedInfo.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.shade100,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '⚠️ ใช้สต๊อกเดียวกับสินค้าอื่น — ถ้าเจอของเพิ่ม ให้กด "นับเพิ่ม (+)"\n${product.linkedInfo.join('\n')}',
+                      style: TextStyle(
+                          fontSize: 11, color: Colors.orange.shade900),
+                    ),
+                  ),
+                ],
                 if (diff != 0) ...[
                   const SizedBox(height: 2),
                   Text(
@@ -146,7 +193,7 @@ class StockCheckItemTile extends StatelessWidget {
                       color: Colors.grey.shade50,
                     ),
                     child: Text(
-                      count.toStringAsFixed(0),
+                      (addMode ? '+' : '') + count.toStringAsFixed(0),
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 18,

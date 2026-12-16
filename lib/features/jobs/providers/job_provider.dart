@@ -1,5 +1,5 @@
 // ไฟล์: lib/features/jobs/providers/job_provider.dart
-// [Milestone 2] ปรับให้อ่านงาน active จาก LocalJobRepository (SQLite) แทน Firebase
+// SQL Single Source of Truth (MySQL via Backend API + Local SQLite Offline Cache)
 
 import 'package:flutter/material.dart';
 import 'dart:async';
@@ -8,7 +8,6 @@ import 'dart:developer';
 import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:cloud_firestore/cloud_firestore.dart' as firestore;
-import 'package:firebase_storage/firebase_storage.dart' as firebase_storage;
 
 import 'package:s_link/core/services/sync_service.dart';
 import 'package:s_link/features/jobs/repositories/local_job_repository.dart';
@@ -312,10 +311,9 @@ class JobProvider with ChangeNotifier {
       syncAndRefreshJobs();
     });
 
-    // Firebase Stream ยังคงไว้เพื่อรับ Push Notification งานใหม่
+    // SQL Polling Stream จาก MySQL ผ่าน Backend API
     _pendingJobsSubscription =
         _jobService.getJobsByStatus('pending').listen((jobs) {
-      // Check for new jobs → แจ้งเตือน + trigger syncDown
       if (_pendingJobs.isNotEmpty && jobs.length > _pendingJobs.length) {
         final existingIds = _pendingJobs.map((j) => j.id).toSet();
         final addedJobs = jobs.where((j) => !existingIds.contains(j.id)).toList();
@@ -340,7 +338,6 @@ class JobProvider with ChangeNotifier {
             );
           }
         } else {
-          // 📦 สำหรับ Admin / Requester / หน้าร้าน: แยกแยะประเภทงานชัดเจน
           if (newDeliveryJobs.isNotEmpty && newPickupJobs.isNotEmpty) {
             NotificationService.showLocalNotification(
               title: '🔔 มีรายการงานใหม่!',
@@ -361,9 +358,8 @@ class JobProvider with ChangeNotifier {
           }
         }
 
-        // [M2] Trigger sync เพื่อดึงข้อมูลบิลล่าสุดมาเก็บในมือถือ
         if (addedJobs.isNotEmpty) {
-          log('[JobProvider] New job detected in Firebase, triggering syncDown...');
+          log('[JobProvider] New SQL job detected, triggering syncDown...');
           syncAndRefreshJobs();
         }
       }
@@ -373,7 +369,7 @@ class JobProvider with ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }, onError: (e, stack) {
-      log('[JobProvider] CRITICAL Firebase error: $e\n$stack');
+      log('[JobProvider] SQL active jobs stream error: $e\n$stack');
       _pendingJobsError = e.toString();
       _isLoading = false;
       notifyListeners();
@@ -398,19 +394,15 @@ class JobProvider with ChangeNotifier {
       }
       notifyListeners();
     }, onError: (error) {
-      log('[JobProvider] Firebase Driver stream error: $error');
+      log('[JobProvider] SQL Driver stream error: $error');
     });
 
     _legacyJobsSubscription =
         _jobService.getLegacyDriverAssignedJobs(assignmentIds).listen((jobs) {
       _legacyAssignedJobs = jobs;
-      _persistAssignedJobsToCache(jobs).catchError(
-        (error) =>
-            log('[JobProvider] Failed to cache legacy assignments: $error'),
-      );
       notifyListeners();
     }, onError: (error) {
-      log('[JobProvider] Firebase Legacy stream error: $error');
+      log('[JobProvider] SQL Legacy stream error: $error');
     });
   }
 
@@ -614,7 +606,7 @@ class JobProvider with ChangeNotifier {
         return;
       }
 
-      // ── Update Firebase Signal (non-fatal & skip local_ SQLite-only jobs) ─
+      // Trigger SQL stream refresh (non-fatal)
       if (jobId.isNotEmpty && !jobId.startsWith('local_')) {
         try {
           await _jobService.completeJob(jobId,
@@ -624,7 +616,7 @@ class JobProvider with ChangeNotifier {
               deliveryTeamData: deliveryTeamData,
               collectedCod: collectedCod);
         } catch (e) {
-          log('[JobProvider] Firebase completeJob signal skipped/failed (non-fatal): $e');
+          log('[JobProvider] SQL refresh after completeJob failed (non-fatal): $e');
         }
       }
 

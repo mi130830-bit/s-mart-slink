@@ -3,7 +3,7 @@ import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:s_link/features/pos/services/pos_api_service.dart';
 import 'dart:developer';
 import 'dart:io'; // Added
 import 'package:flutter/foundation.dart'; // Added
@@ -283,18 +283,14 @@ class NotificationService {
 
       log('FCM Token: $token');
 
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .update({'fcmToken': token});
+      await PosApiService()
+          .putRaw('/employees/fcm-token', {'fcm_token': token});
 
       await _tokenRefreshSub?.cancel();
       _tokenRefreshSub = messaging.onTokenRefresh.listen((newToken) {
         log('FCM Token refreshed: $newToken');
-        FirebaseFirestore.instance
-            .collection('users')
-            .doc(userId)
-            .update({'fcmToken': newToken});
+        PosApiService()
+            .putRaw('/employees/fcm-token', {'fcm_token': newToken});
       });
     } catch (e) {
       log('Error registering FCM token: $e');
@@ -303,17 +299,14 @@ class NotificationService {
 
   // 4. ลบ FCM Token เมื่อ Logout
   static Future<void> removeFCMToken(String userId) async {
-    // ✅ Skip on non-mobile
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
 
     try {
       await _tokenRefreshSub?.cancel();
       _tokenRefreshSub = null;
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .update({'fcmToken': null});
-      log('FCM Token removed from Firestore');
+      await PosApiService()
+          .putRaw('/employees/fcm-token', {'fcm_token': '', 'remove': true});
+      log('FCM Token removed from POS Backend');
     } catch (e) {
       log('Error removing FCM token: $e');
     }

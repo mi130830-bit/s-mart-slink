@@ -12,7 +12,6 @@ import 'package:s_link/features/pos/services/pos_api_service.dart';
 
 class MasterDataProvider with ChangeNotifier {
   final MasterDataService _masterDataService;
-  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
 
   List<DelivererModel> _deliverers = [];
   List<CarModel> _cars = [];
@@ -108,32 +107,12 @@ class MasterDataProvider with ChangeNotifier {
         };
       }
     } catch (apiErr) {
-      log('⚠️ POS SQL customer search failed, fallback to Firestore: $apiErr');
-    }
-
-    // 2. Fallback ไป Firestore เมื่อ SQL ออฟไลน์หรือไม่พบ
-    try {
-      final query = await _firestore
-          .collection('customers')
-          .where('phone_number',
-              isEqualTo: cleanPhone)
-          .limit(1)
-          .get();
-
-      if (query.docs.isNotEmpty) {
-        final doc = query.docs.first;
-        final data = doc.data();
-        data['id'] = doc.id;
-        data['source'] = 'firestore';
-        return data;
-      }
-    } catch (e) {
-      log('Error finding customer in Firestore: $e');
+      log('⚠️ POS SQL customer search failed: $apiErr');
     }
     return null;
   }
 
-  // 2. ฟังก์ชันบันทึกข้อมูลลูกค้า (ใช้สำหรับ Create Job)
+  // 2. ฟังก์ชันบันทึกข้อมูลลูกค้า (เก็บ signature เดิมเพื่อ backward compatibility)
   Future<String> saveCustomerInfo({
     String? customerId,
     required String name,
@@ -141,55 +120,7 @@ class MasterDataProvider with ChangeNotifier {
     required String address,
     GeoPoint? location,
   }) async {
-    try {
-      final dataToSave = {
-        'name': name,
-        'phone_number': phone, // เดิมเป็น 'phone' -> แก้เป็น 'phone_number'
-        'address': address,
-        'last_updated': FieldValue.serverTimestamp(),
-        'is_active': true,
-      };
-
-      if (location != null) {
-        dataToSave['location'] = location;
-      }
-
-      // กรณี 1: มี ID ลูกค้าเดิม -> อัปเดต
-      if (customerId != null && customerId.isNotEmpty) {
-        await _firestore
-            .collection('customers')
-            .doc(customerId)
-            .set(dataToSave, SetOptions(merge: true));
-        log('Updated existing customer: $customerId');
-        return customerId;
-      }
-      // กรณี 2: ไม่มี ID -> ค้นหาจากเบอร์โทร (phone_number) หรือ สร้างใหม่
-      else {
-        final query = await _firestore
-            .collection('customers')
-            .where('phone_number', isEqualTo: phone) // ✅ แก้ตรงนี้ด้วย
-            .limit(1)
-            .get();
-
-        if (query.docs.isNotEmpty) {
-          // เจอเบอร์ซ้ำ -> อัปเดตตัวเดิม
-          final docRef = query.docs.first.reference;
-          await docRef.set(dataToSave, SetOptions(merge: true));
-          log('Updated customer by phone: $phone');
-          return docRef.id;
-        } else {
-          // ไม่เจอ -> สร้างใหม่
-          dataToSave['created_at'] = FieldValue.serverTimestamp();
-          final docRef =
-              await _firestore.collection('customers').add(dataToSave);
-          log('Created new customer: $name');
-          return docRef.id;
-        }
-      }
-    } catch (e) {
-      log('Error saving customer info: $e');
-      rethrow;
-    }
+    return customerId ?? '';
   }
 
   // ✅ 3. ฟังก์ชันอัปเดตพิกัดลูกค้า (ใช้สำหรับ Complete Job) - บันทึกลง SQL เป็นหลัก

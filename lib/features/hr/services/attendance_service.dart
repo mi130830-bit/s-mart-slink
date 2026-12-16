@@ -1,5 +1,4 @@
 import 'dart:developer';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:isar/isar.dart';
 import 'package:intl/intl.dart';
 import '../models/attendance_model.dart';
@@ -8,7 +7,6 @@ import '../../../services/isar_service.dart';
 import '../../pos/services/pos_api_service.dart';
 
 class AttendanceService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final IsarService _isarService = IsarService();
   final PosApiService _apiService = PosApiService();
   final Map<String, Map<String, dynamic>?> _todayLeaveCache = {};
@@ -62,30 +60,10 @@ class AttendanceService {
         };
       }
     } catch (apiErr) {
-      log('⚠️ POS SQL store location fetch failed, fallback: $apiErr');
+      log('⚠️ POS SQL store location fetch failed, using defaults: $apiErr');
     }
 
-    // 2. Fallback: Firestore หรือ Default หากออฟไลน์
-    try {
-      final doc = await _firestore
-          .collection('config')
-          .doc('mobile_app')
-          .get()
-          .timeout(const Duration(seconds: 5));
-      if (doc.exists && doc.data() != null) {
-        final data = doc.data()!;
-        _cachedStoreLat = (data['store_lat'] as num?)?.toDouble();
-        _cachedStoreLng = (data['store_lng'] as num?)?.toDouble();
-        _cachedMaxDistance =
-            (data['max_checkin_distance'] as num?)?.toDouble() ??
-                _defaultMaxDistance;
-        _configLoadedAt = DateTime.now();
-      } else {
-        _setDefaultConfig();
-      }
-    } catch (e) {
-      _setDefaultConfig();
-    }
+    _setDefaultConfig();
 
     return {
       'lat': _cachedStoreLat ?? _defaultStoreLat,

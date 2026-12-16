@@ -53,7 +53,7 @@ class RootAppSetup extends StatelessWidget {
     final state = scaffoldMessengerKey.currentState;
     if (state == null) return;
 
-    state.hideCurrentSnackBar();
+    state.clearSnackBars();
     state.showSnackBar(
       SnackBar(
         content: Row(
@@ -87,7 +87,8 @@ class RootAppSetup extends StatelessWidget {
         ),
         backgroundColor: Colors.indigo.shade800,
         behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 6),
+        dismissDirection: DismissDirection.horizontal,
+        duration: const Duration(seconds: 3),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         action: SnackBarAction(
           label: 'เปิดดู',

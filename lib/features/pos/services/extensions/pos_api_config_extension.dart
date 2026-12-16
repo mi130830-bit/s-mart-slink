@@ -1,13 +1,16 @@
 part of '../pos_api_service.dart';
 
 extension PosApiConfigExtension on PosApiService {
-  Future<dynamic> getStockCheckTemplate() =>
-      _sendRequest(method: 'GET', path: '/api/v1/config/stock-check-template');
+  Future<dynamic> getStockCheckTemplate({String type = 'stock_check'}) =>
+      _sendRequest(
+          method: 'GET',
+          path: '/api/v1/config/stock-check-template?type=$type');
   Future<dynamic> saveStockCheckTemplate(
-          int revision, List<Map<String, dynamic>> items) =>
+          int revision, List<Map<String, dynamic>> items,
+          {String type = 'stock_check'}) =>
       _sendRequest(
           method: 'POST',
-          path: '/api/v1/config/stock-check-template',
+          path: '/api/v1/config/stock-check-template?type=$type',
           body: {'expected_revision': revision, 'items': items});
 
   // ✅ ดึงพิกัดร้านและรัศมีลงเวลาเข้างานจาก POS SQL (system_settings)

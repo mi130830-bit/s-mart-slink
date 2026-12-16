@@ -4,35 +4,41 @@ import 'package:s_link/features/pos/services/pos_api_service.dart';
 import '../models/stock_check_template.dart';
 
 class StockCheckTemplateService {
-  static const _cacheKey = 'stock_check_template_v1_cache';
+  static String _cacheKeyFor(WorkLogType type) =>
+      'stock_check_template_${type.apiKey}_v1_cache';
   final PosApiService _api;
   StockCheckTemplateService({PosApiService? api})
       : _api = api ?? PosApiService();
 
-  Future<StockCheckTemplate> load() async {
+  Future<StockCheckTemplate> load(
+      {WorkLogType type = WorkLogType.stockCheck}) async {
+    final cacheKey = _cacheKeyFor(type);
     try {
-      final data = await _api.getStockCheckTemplate();
+      final data = await _api.getStockCheckTemplate(type: type.apiKey);
       final template =
           StockCheckTemplate.fromJson(Map<String, dynamic>.from(data));
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_cacheKey, jsonEncode(template.toJson()));
+      await prefs.setString(cacheKey, jsonEncode(template.toJson()));
       return template;
     } catch (_) {
       final cached =
-          (await SharedPreferences.getInstance()).getString(_cacheKey);
+          (await SharedPreferences.getInstance()).getString(cacheKey);
       if (cached != null) {
         return StockCheckTemplate.fromJson(jsonDecode(cached));
       }
-      return StockCheckTemplate.fallback;
+      return StockCheckTemplate.fallbackFor(type);
     }
   }
 
-  Future<StockCheckTemplate> save(StockCheckTemplate template) async {
+  Future<StockCheckTemplate> save(StockCheckTemplate template,
+      {WorkLogType type = WorkLogType.stockCheck}) async {
+    final cacheKey = _cacheKeyFor(type);
     final data = await _api.saveStockCheckTemplate(
-        template.revision, template.items.map((e) => e.toJson()).toList());
+        template.revision, template.items.map((e) => e.toJson()).toList(),
+        type: type.apiKey);
     final saved = StockCheckTemplate.fromJson(Map<String, dynamic>.from(data));
     await (await SharedPreferences.getInstance())
-        .setString(_cacheKey, jsonEncode(saved.toJson()));
+        .setString(cacheKey, jsonEncode(saved.toJson()));
     return saved;
   }
 }

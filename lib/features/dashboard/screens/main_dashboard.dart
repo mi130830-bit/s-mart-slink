@@ -11,6 +11,8 @@ import 'package:s_link/features/dashboard/screens/driver_view.dart';
 import 'package:s_link/features/hr/screens/attendance_screen.dart'
     as s_link_attendance;
 import 'package:s_link/features/alerts/screens/stock_alert_screen.dart';
+import 'package:s_link/features/shop_log/models/stock_check_template.dart';
+import 'package:s_link/features/shop_log/screens/create_work_log_screen.dart';
 import 'package:s_link/features/shop_log/screens/work_log_history_screen.dart';
 import 'package:s_link/features/admin/screens/driver_stats_screen.dart';
 import 'package:s_link/features/admin/screens/admin_leave_management_screen.dart';
@@ -241,6 +243,40 @@ class MainDashboard extends StatelessWidget {
                         color: Colors.orange.shade800,
                         onTap: () =>
                             _navigateTo(context, const WarehousePriceScreen()),
+                      ),
+
+                    // 7.1 วัสดุที่ใช้ (Driver only)
+                    if (isDriver)
+                      _buildMenuCard(
+                        context,
+                        title: 'วัสดุที่ใช้',
+                        subtitle: 'โครงเสารั้ว, โครงฝาบ่อ, เหล็ก, ลวดดำ',
+                        icon: Icons.layers,
+                        color: Colors.brown.shade600,
+                        onTap: () => _navigateTo(
+                          context,
+                          const CreateWorkLogScreen(
+                            logType: WorkLogType.materialUsed,
+                            showScaffold: true,
+                          ),
+                        ),
+                      ),
+
+                    // 7.2 รายการผลิตประจำวัน (Driver only)
+                    if (isDriver)
+                      _buildMenuCard(
+                        context,
+                        title: 'รายการผลิต',
+                        subtitle: 'บันทึกยอดผลิตรายวัน',
+                        icon: Icons.precision_manufacturing,
+                        color: Colors.deepPurple,
+                        onTap: () => _navigateTo(
+                          context,
+                          const CreateWorkLogScreen(
+                            logType: WorkLogType.production,
+                            showScaffold: true,
+                          ),
+                        ),
                       ),
 
                     // 6. ประวัติงานหลังร้าน (Shop Work Logs)

@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:developer';
 import 'dart:io';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
@@ -421,25 +420,7 @@ class SyncService {
       'collectedCod': collectedCod,
     });
     await PosApiService().postRaw('/jobs/complete', body);
-    log('$tag POS Backend notified');
-
-    // Step 4: Update Firebase as signal only
-    if (jobId.isNotEmpty && !jobId.startsWith('local_')) {
-      log('$tag Updating Firebase signal...');
-      try {
-        await FirebaseFirestore.instance.collection('jobs').doc(jobId).update({
-          'status': 'completed',
-          'completed_at': FieldValue.serverTimestamp(),
-          'driver_id': driverUid,
-          if (collectedCod != null && collectedCod > 0)
-            'collected_cod': collectedCod,
-          if (deliveryTeam.isNotEmpty) 'delivery_team': deliveryTeam,
-        });
-        log('$tag Firebase signal updated');
-      } catch (e) {
-        log('$tag Firebase signal update failed (non-fatal, data is in MySQL): $e');
-      }
-    }
+    log('$tag POS Backend notified (SQL Single Source of Truth)');
 
     // Step 5: Delete local image & slip files after successful upload
     if (!isProofUrl && downloadUrl.isNotEmpty && imageFile.existsSync()) {

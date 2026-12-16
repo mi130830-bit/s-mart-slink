@@ -1,6 +1,6 @@
 // ไฟล์: lib/services/user_service.dart
+// SQL Single Source of Truth (POS MySQL employee_profile + user)
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:developer';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:s_link/features/auth/models/user.dart';
@@ -9,6 +9,8 @@ import 'package:s_link/features/pos/services/pos_api_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class UserService {
+  FirebaseMessaging get _fcm => FirebaseMessaging.instance;
+
   /// HR references are explicitly namespaced POS employee primary keys.
   Future<List<UserModel>> getHrEmployees() async {
     final response = await PosApiService().getRaw('/employees/hr-directory');
@@ -28,33 +30,11 @@ class UserService {
     }).toList();
   }
 
-  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
-  FirebaseMessaging get _fcm => FirebaseMessaging.instance;
-
-  // 1. บันทึกข้อมูล User ใหม่
+  // 1. ตั้งค่า FCM Subscription + บันทึก Token ลง MySQL หลัง Login
   Future<void> saveNewUser(String uid, String email, String name, UserRole role,
       {String? employeeId}) async {
-    final userRef = _firestore.collection('users').doc(uid);
-    String? fcmToken;
-    try {
-      fcmToken = await _fcm.getToken();
-    } catch (e) {
-      log('FCM Token generation failed: $e');
-    }
-
-    final newUser = UserModel(
-      uid: uid,
-      employeeId: employeeId,
-      email: email,
-      name: name,
-      role: role,
-      fcmToken: fcmToken,
-    );
-
-    await userRef.set(newUser.toFirestore());
-
-    // สมัคร Topic ตาม Role
     _handlePostRegisterSubscription(role);
+    await _updateFCMToken(uid);
   }
 
   // ✅ 1.5 ดึงรายชื่อพนักงานขับรถทั้งหมด (สำหรับหน้า Assign Job)
@@ -72,13 +52,12 @@ class UserService {
           return UserModel(
             uid: d['id'].toString(),
             employeeId: d['employee_id']?.toString(),
-            email: '', // Not provided by this endpoint
+            email: '',
             name: d['name'] ?? 'Unknown',
             role: UserRole.driver,
           );
         }).toList();
 
-        // ✅ Sort in Dart
         users.sort((a, b) => a.name.compareTo(b.name));
         log('User Service: Found ${users.length} drivers from API');
         return users;
@@ -97,22 +76,17 @@ class UserService {
     users.sort((a, b) => a.name.compareTo(b.name));
     return users;
   }
-  // ✅ 1.6 ดึงรายชื่อพนักงานทั้งหมด (สำหรับทีมส่งของ - Delivery Team)
-  Future<List<UserModel>> getDeliveryStaff() async {
-    // Return drivers from POS API to ensure MySQL IDs match when assigning jobs
-    return await getDrivers();
-  }
+
+  Future<List<UserModel>> getDeliveryStaff() async => await getDrivers();
 
   void _handlePostRegisterSubscription(UserRole role) {
     try {
       if (role == UserRole.gasStation) return;
-
       if (role == UserRole.admin) {
         _fcm.subscribeToTopic('admin_alerts');
       } else if (role == UserRole.driver) {
         _fcm.subscribeToTopic('driver_alerts');
       } else if (role == UserRole.requester) {
-        // ✅ เพิ่ม: ให้ Requester เข้ากลุ่ม requester_alerts
         _fcm.subscribeToTopic('requester_alerts');
       }
     } catch (e) {
@@ -120,44 +94,37 @@ class UserService {
     }
   }
 
-  // 2. ดึงข้อมูล User และจัดการ Topic หลัง Login
+  // 2. ดึงข้อมูล User จาก MySQL Directory และจัดการ FCM Topic หลัง Login
   Future<UserModel?> getUserById(String uid) async {
     try {
-      final doc = await _firestore.collection('users').doc(uid).get();
-      if (doc.exists) {
-        final data = doc.data();
-        if (data != null && data.containsKey('role')) {
-          _handlePostLogin(data['role'].toString(), uid);
+      final users = await getAllUsers();
+      for (final u in users) {
+        if (u.uid == uid || u.employeeId == uid) {
+          _handlePostLogin(u.role.name, uid);
+          return u;
         }
-        return UserModel.fromFirestore(doc);
       }
       return null;
     } catch (e) {
-      log('Error getting user data: $e');
+      log('Error getting user data from POS API: $e');
       return null;
     }
   }
 
   void _handlePostLogin(String roleString, String uid) {
     try {
-      // 1. ยกเลิกของเก่าให้หมดก่อน (Reset)
       _fcm.unsubscribeFromTopic('admin_alerts');
       _fcm.unsubscribeFromTopic('driver_alerts');
-      _fcm.unsubscribeFromTopic('requester_alerts'); // ✅ เพิ่มการ Reset
+      _fcm.unsubscribeFromTopic('requester_alerts');
 
       final role = roleString.toLowerCase();
-
-      // หากเป็นเด็กปั้ม ไม่ต้องรับแจ้งเตือนใดๆ ทั้งสิ้น (รวมถึง direct push)
-      if (role == 'gas_station' || role == 'gasstation') {
-        return;
-      }
+      if (role == 'gas_station' || role == 'gasstation') return;
 
       if (role == 'admin') {
         _fcm.subscribeToTopic('admin_alerts');
       } else if (role == 'driver') {
         _fcm.subscribeToTopic('driver_alerts');
       } else if (role == 'requester' || role == 'cashier') {
-        // ✅ เพิ่ม: ให้ Requester เข้ากลุ่ม
         _fcm.subscribeToTopic('requester_alerts');
       }
 
@@ -169,12 +136,11 @@ class UserService {
 
   Future<void> _updateFCMToken(String uid) async {
     try {
-      String? token = await _fcm.getToken();
-      if (token != null) {
-        await _firestore.collection('users').doc(uid).update({
-          'fcmToken': token,
-        });
-        log('FCM Token updated for user: $uid');
+      final String? token = await _fcm.getToken();
+      if (token != null && token.isNotEmpty) {
+        await PosApiService()
+            .putRaw('/employees/fcm-token', {'fcm_token': token});
+        log('FCM Token updated in POS Backend for user: $uid');
       }
     } catch (e) {
       log('FCM update failed: $e');
@@ -185,13 +151,12 @@ class UserService {
     try {
       _fcm.unsubscribeFromTopic('admin_alerts');
       _fcm.unsubscribeFromTopic('driver_alerts');
-      _fcm.unsubscribeFromTopic('requester_alerts'); // ✅ เพิ่มการ Unsubscribe
+      _fcm.unsubscribeFromTopic('requester_alerts');
     } catch (e) {
       log('FCM unsubscribe failed: $e');
     }
   }
 
-  // ✅ อัปเดตข้อมูลพนักงาน (ชื่อและตำแหน่ง) พร้อมซิงค์เข้าตาราง deliverers เพื่อไม่ให้ส่งผลเสียต่อระบบประวัติจัดส่งและรายงาน
   Future<void> updateUser(String uid, String newName, String newRole) async {
     throw StateError('กรุณาแก้ไขข้อมูลพนักงานจาก POS');
   }

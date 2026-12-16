@@ -1,7 +1,7 @@
 import 'package:s_link/utils/snackbar_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:s_link/features/pos/services/pos_api_service.dart';
 
 class PaymentSuccessDialog extends StatefulWidget {
   final int orderId;
@@ -56,8 +56,7 @@ class _PaymentSuccessDialogState extends State<PaymentSuccessDialog> {
       debugPrint(
           '📡 [S-Link] Preparing to send $commandType for Order #$orderId to Device: $posDeviceId');
 
-      final docRef =
-          await FirebaseFirestore.instance.collection('commands').add({
+      final res = await PosApiService().postRaw('/print/command', {
         'command': commandType,
         'payload': {
           'order_id': orderId,
@@ -66,11 +65,9 @@ class _PaymentSuccessDialogState extends State<PaymentSuccessDialog> {
               : 'RECEIPT',
         },
         'target_device_id': posDeviceId,
-        'status': 'PENDING',
-        'created_at': FieldValue.serverTimestamp(),
       });
 
-      debugPrint('✅ [S-Link] Command Sent Successfully! Doc ID: ${docRef.id}');
+      debugPrint('✅ [S-Link] SQL Print Command Sent! ID: ${res['id']}');
       if (mounted) {
         final docLabel = commandType == 'PRINT_DELIVERY_NOTE'
             ? 'ใบส่งของ (A5)'

@@ -209,4 +209,29 @@ extension PosApiJobExtension on PosApiService {
       return null;
     }
   }
+
+  Future<Map<String, dynamic>?> createJobViaApi(Map<String, dynamic> payload) async {
+    final res = await _sendRequest(method: 'POST', path: '/api/v1/jobs/create', body: payload);
+    return res is Map<String, dynamic> ? res : null;
+  }
+
+  Future<void> approveJobDepartureApi(String jobId, Map<String, dynamic> payload) async {
+    await _sendRequest(method: 'POST', path: '/api/v1/jobs/$jobId/approve', body: payload);
+  }
+
+  Future<void> claimJobApi(String jobId, String driverUid) async {
+    await _sendRequest(
+      method: 'POST',
+      path: '/api/v1/jobs/$jobId/claim',
+      body: {'driverUid': driverUid},
+    );
+  }
+
+  Future<void> updateJobApi(String jobId, Map<String, dynamic> updates) async {
+    await _sendRequest(method: 'PATCH', path: '/api/v1/jobs/$jobId', body: updates);
+  }
+
+  Future<void> deleteJobApi(String jobId) async {
+    await _sendRequest(method: 'DELETE', path: '/api/v1/jobs/$jobId');
+  }
 }

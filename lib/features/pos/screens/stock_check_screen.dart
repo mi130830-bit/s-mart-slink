@@ -9,7 +9,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 
 import 'package:s_link/utils/snackbar_utils.dart';
-import 'package:s_link/features/alerts/services/alert_log_service.dart';
 import 'package:s_link/features/pos/models/pos_product.dart';
 import 'package:s_link/features/pos/repositories/pos_repository.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
@@ -37,6 +36,8 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
 
   // Map<ProductId, CountedQuantity>
   final Map<int, double> _countedStock = {};
+  // สินค้าที่ติ๊ก "นับเพิ่ม (+)": จำนวนในการ์ด = ยอดที่เจอเพิ่ม บวกเข้าสต๊อกเดิม
+  final Set<int> _addMode = {};
   // Ordered list of products for display
   final List<PosProduct> _scannedProducts = [];
   // Live search suggestions
@@ -101,6 +102,11 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
             _scannedProducts.addAll(restoredProducts);
             _countedStock.clear();
             _countedStock.addAll(restoredCounts);
+            _addMode
+              ..clear()
+              ..addAll(((decoded['addMode'] as List?) ?? const [])
+                  .whereType<num>()
+                  .map((e) => e.toInt()));
           });
 
           SnackbarUtils.showLeft(
@@ -124,6 +130,7 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
       final data = {
         'products': _scannedProducts.map((p) => p.toMap()).toList(),
         'counts': _countedStock.map((k, v) => MapEntry(k.toString(), v)),
+        'addMode': _addMode.toList(),
         'updatedAt': DateTime.now().toIso8601String(),
       };
       await prefs.setString(_draftPrefsKey, jsonEncode(data));
@@ -209,6 +216,7 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
       await _clearDraft();
       setState(() {
         _countedStock.clear();
+        _addMode.clear();
         _scannedProducts.clear();
       });
       if (mounted) {
@@ -347,9 +355,22 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
     _saveDraft();
   }
 
+  void _toggleAddMode(PosProduct p) {
+    setState(() {
+      if (_addMode.remove(p.id)) {
+        _countedStock[p.id] = p.stockQuantity.toDouble();
+      } else {
+        _addMode.add(p.id);
+        _countedStock[p.id] = 0;
+      }
+    });
+    _saveDraft();
+  }
+
   void _removeProduct(int productId) {
     setState(() {
       _countedStock.remove(productId);
+      _addMode.remove(productId);
       _scannedProducts.removeWhere((p) => p.id == productId);
     });
     _saveDraft();
@@ -598,6 +619,8 @@ class _StockCheckScreenState extends State<StockCheckScreen> {
                       return StockCheckItemTile(
                         product: p,
                         count: count,
+                        addMode: _addMode.contains(p.id),
+                        onToggleAddMode: () => _toggleAddMode(p),
                         onUpdateCount: (val) => _updateCount(p.id, val),
                         onShowEditDialog: () => _showEditCountDialog(p, count),
                         onRemove: () => _removeProduct(p.id),

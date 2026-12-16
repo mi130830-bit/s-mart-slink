@@ -8,7 +8,6 @@ import 'package:s_link/features/pos/models/pos_customer.dart';
 import 'package:s_link/features/pos/models/sales_order_model.dart';
 import 'package:s_link/features/pos/models/stock_audit_models.dart';
 import 'package:s_link/features/auth/services/auth_http_client.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 part 'extensions/pos_api_product_extension.dart';
 part 'extensions/pos_api_supplier_extension.dart';
@@ -69,28 +68,6 @@ class PosApiService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefKeyBaseUrl, url);
     _baseUrl = url;
-  }
-
-  // ✅ Auto-Sync from Cloud (Firestore)
-  Future<void> syncBaseUrlFromCloud() async {
-    try {
-      final doc = await FirebaseFirestore.instance
-          .collection('app_settings')
-          .doc('api_config')
-          .get();
-      if (doc.exists && doc.data() != null) {
-        final cloudUrl = doc.data()!['base_url'] as String?;
-        if (cloudUrl != null && cloudUrl.isNotEmpty) {
-          final localUrl = await getBaseUrl();
-          if (localUrl != cloudUrl) {
-            await setBaseUrl(cloudUrl);
-            debugPrint('🔄 API URL synced from cloud: $cloudUrl');
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('⚠️ Error syncing API URL: $e');
-    }
   }
 
   // Helper: Build Full URL (public for use by ChatApiService SSE)
@@ -174,6 +151,10 @@ class PosApiService {
       } else if (method == 'PUT') {
         response = await _client
             .put(uri, headers: headers, body: bodyStr)
+            .timeout(timeout);
+      } else if (method == 'PATCH') {
+        response = await _client
+            .patch(uri, headers: headers, body: bodyStr)
             .timeout(timeout);
       } else if (method == 'DELETE') {
         response = await _client.delete(uri, headers: headers).timeout(timeout);

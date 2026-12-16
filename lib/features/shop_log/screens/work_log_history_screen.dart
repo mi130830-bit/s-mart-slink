@@ -9,6 +9,7 @@ import 'package:s_link/features/alerts/providers/alert_log_provider.dart';
 import 'package:s_link/features/master_data/providers/master_data_provider.dart';
 import 'package:s_link/features/auth/providers/auth_provider.dart';
 import 'package:s_link/features/master_data/models/deliverer.dart';
+import 'package:s_link/features/shop_log/models/stock_check_template.dart';
 
 class WorkLogHistoryScreen extends StatefulWidget {
   const WorkLogHistoryScreen({super.key});
@@ -18,6 +19,7 @@ class WorkLogHistoryScreen extends StatefulWidget {
 }
 
 class _WorkLogHistoryScreenState extends State<WorkLogHistoryScreen> {
+  String _selectedType = 'ALL'; // ALL | stock_check | material_used | production
   @override
   void initState() {
     super.initState();
@@ -91,27 +93,66 @@ class _WorkLogHistoryScreenState extends State<WorkLogHistoryScreen> {
             return const Center(child: CircularProgressIndicator());
           }
 
-          final logs = logProvider.allWorkLogs;
+          final allLogs = logProvider.allWorkLogs;
+          final logs = _selectedType == 'ALL'
+              ? allLogs
+              : allLogs.where((l) => l.logType == _selectedType).toList();
 
-          if (logs.isEmpty) {
-            return const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.history, size: 80, color: Colors.grey),
-                  SizedBox(height: 16),
-                  Text('ไม่มีประวัติการทำงาน',
-                      style: TextStyle(fontSize: 18, color: Colors.grey)),
-                ],
+          return Column(
+            children: [
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                child: Row(
+                  children: [
+                    for (final opt in const [
+                      ('ALL', 'ทั้งหมด'),
+                      ('production', 'รายการผลิต'),
+                      ('material_used', 'วัสดุที่ใช้'),
+                      ('stock_check', 'เช็คของหลังบ้าน'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(opt.$2),
+                          selected: _selectedType == opt.$1,
+                          onSelected: (_) =>
+                              setState(() => _selectedType = opt.$1),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            );
-          }
-
-          return ListView.builder(
+              Expanded(
+                child: logs.isEmpty
+                    ? const Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.history, size: 80, color: Colors.grey),
+                            SizedBox(height: 16),
+                            Text('ไม่มีประวัติการทำงาน',
+                                style:
+                                    TextStyle(fontSize: 18, color: Colors.grey)),
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
             padding: const EdgeInsets.all(8),
             itemCount: logs.length,
             itemBuilder: (context, index) {
               final log = logs[index];
+              final logTypeEnum = WorkLogType.fromApiKey(log.logType);
+              final typeColor = switch (logTypeEnum) {
+                WorkLogType.materialUsed => Colors.brown,
+                WorkLogType.production => Colors.deepPurple,
+                WorkLogType.stockCheck => Colors.purple,
+              };
+              final typeIcon = switch (logTypeEnum) {
+                WorkLogType.materialUsed => Icons.layers,
+                WorkLogType.production => Icons.precision_manufacturing,
+                WorkLogType.stockCheck => Icons.build,
+              };
 
               final dateStr =
                   DateFormat('dd/MM/yyyy HH:mm').format(log.loggedAt);
@@ -138,10 +179,29 @@ class _WorkLogHistoryScreenState extends State<WorkLogHistoryScreen> {
                 margin: const EdgeInsets.symmetric(vertical: 6),
                 child: ExpansionTile(
                   leading: CircleAvatar(
-                    backgroundColor: Colors.purple.shade100,
-                    child: const Icon(Icons.build, color: Colors.purple),
+                    backgroundColor: typeColor.withValues(alpha: 0.14),
+                    child: Icon(typeIcon, color: typeColor),
                   ),
-                  title: Text('วันที่: $dateStr'),
+                  title: Row(
+                    children: [
+                      Expanded(child: Text('วันที่: $dateStr')),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: typeColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          logTypeEnum.label,
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: typeColor,
+                              fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
                   subtitle: Text('ผู้บันทึก: $delivererName'),
                   children: [
                     const Divider(),
@@ -192,6 +252,9 @@ class _WorkLogHistoryScreenState extends State<WorkLogHistoryScreen> {
                 ),
               );
             },
+          ),
+              ),
+            ],
           );
         },
       ),

@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:developer';
+import 'package:flutter/material.dart';
+import 'package:s_link/features/auth/models/user.dart';
+import 'package:s_link/features/auth/services/user_service.dart';
 import 'package:s_link/features/hr/services/hr_api_service.dart';
 
 class AdminLeaveProvider extends ChangeNotifier {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final HrApiService _hrApi = HrApiService();
+  final UserService _userService = UserService();
 
   // --- Form State ---
   String? selectedUserId;
@@ -31,7 +33,6 @@ class AdminLeaveProvider extends ChangeNotifier {
     super.dispose();
   }
 
-  // --- Form Logic ---
   void setSelectedUser(String? id, Map<String, dynamic>? data) {
     selectedUserId = id;
     selectedUserData = data;
@@ -45,9 +46,7 @@ class AdminLeaveProvider extends ChangeNotifier {
 
   void setLeaveFormat(String format) {
     leaveFormat = format;
-    if (format != 'FULL_DAY') {
-      endDate = startDate;
-    }
+    if (format != 'FULL_DAY') endDate = startDate;
     calculateTotalDays();
     notifyListeners();
   }
@@ -56,7 +55,8 @@ class AdminLeaveProvider extends ChangeNotifier {
     if (leaveFormat == 'FULL_DAY') {
       final diff = endDate.difference(startDate).inDays;
       totalDays = (diff >= 0 ? diff + 1 : 1).toDouble();
-    } else if (leaveFormat == 'HALF_MORNING' || leaveFormat == 'HALF_AFTERNOON') {
+    } else if (leaveFormat == 'HALF_MORNING' ||
+        leaveFormat == 'HALF_AFTERNOON') {
       totalDays = 0.5;
     } else if (leaveFormat == 'HOURLY') {
       final start = DateTime(startDate.year, startDate.month, startDate.day,
@@ -80,9 +80,7 @@ class AdminLeaveProvider extends ChangeNotifier {
 
   void setEndDate(DateTime date) {
     endDate = date;
-    if (endDate.isBefore(startDate)) {
-      startDate = date;
-    }
+    if (endDate.isBefore(startDate)) startDate = date;
     calculateTotalDays();
   }
 
@@ -125,49 +123,19 @@ class AdminLeaveProvider extends ChangeNotifier {
           leaveFormat == 'HOURLY' ? endTime.minute : 59);
 
       final String userName = selectedUserData!['name'] ?? 'Unknown';
-      final String userRole = selectedUserData!['role'] ?? '-';
 
-      final Map<String, dynamic> data = {
+      await _hrApi.createLeave({
         'user_id': selectedUserId,
-        'employee_id': selectedUserId,
-        'user_name': userName,
-        'action': 'holiday_start',
-        'logged_at': FieldValue.serverTimestamp(),
-        'date': Timestamp.fromDate(start),
         'leave_type': leaveType,
         'leave_format': leaveFormat,
         'start_date': start.toIso8601String(),
         'end_date': end.toIso8601String(),
         'total_days': totalDays,
         'reason': reasonController.text.trim(),
-        'status': 'PENDING',
-      };
-      
-      if (userRole == 'requester' || userRole == 'cashier') {
-        data['role'] = 'cashier';
-      }
-
-      // 1. ส่งข้อมูลบันทึกเข้า MySQL leave_request ผ่าน HrApiService ก่อน
-      try {
-        await HrApiService().createLeave({
-          'user_id': selectedUserId,
-          'leave_type': leaveType,
-          'leave_format': leaveFormat,
-          'start_date': start.toIso8601String(),
-          'end_date': end.toIso8601String(),
-          'total_days': totalDays,
-          'reason': reasonController.text.trim(),
-        });
-      } catch (e) {
-        log('Error submitting leave to MySQL API: $e');
-      }
-
-      // 2. ซิงค์ Firestore เพื่อความเข้ากันได้ย้อนหลัง
-      await _firestore.collection('holiday_logs').add(data);
+      });
 
       onSuccess('บันทึกใบลาให้ $userName เรียบร้อย (รออนุมัติ)');
 
-      // Reset form
       selectedUserId = null;
       selectedUserData = null;
       reasonController.clear();
@@ -178,12 +146,11 @@ class AdminLeaveProvider extends ChangeNotifier {
       endDate = DateTime.now();
       notifyListeners();
     } catch (e) {
-      log('Error submitting leave: $e');
+      log('Error submitting leave to POS API: $e');
       onError('เกิดข้อผิดพลาด: $e');
     }
   }
 
-  // --- History Logic ---
   void changeHistoryDate(int offset) {
     historySelectedDate = historySelectedDate.add(Duration(days: offset));
     notifyListeners();
@@ -194,42 +161,7 @@ class AdminLeaveProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> deleteAllHistory({
-    required Function(String) onSuccess,
-    required Function(String) onError,
-  }) async {
-    try {
-      final collection = _firestore.collection('holiday_logs');
-      final snapshot = await collection.limit(500).get();
-      final batch = _firestore.batch();
+  Future<List<UserModel>> getUsers() => _userService.getAllUsers();
 
-      for (var doc in snapshot.docs) {
-        batch.delete(doc.reference);
-      }
-
-      await batch.commit();
-      onSuccess('ลบข้อมูลเรียบร้อย');
-    } catch (e) {
-      onError('เกิดข้อผิดพลาด: $e');
-    }
-  }
-
-  Stream<QuerySnapshot> getUsersStream() {
-    return _firestore
-        .collection('users')
-        .where('role', whereIn: ['driver', 'requester', 'cashier'])
-        .snapshots();
-  }
-
-  Stream<QuerySnapshot> getHistoryStream() {
-    final startOfDay = DateTime(historySelectedDate.year, historySelectedDate.month, historySelectedDate.day);
-    final endOfDay = DateTime(historySelectedDate.year, historySelectedDate.month, historySelectedDate.day, 23, 59, 59);
-
-    return _firestore
-        .collection('holiday_logs')
-        .where('logged_at', isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay))
-        .where('logged_at', isLessThanOrEqualTo: Timestamp.fromDate(endOfDay))
-        .orderBy('logged_at', descending: true)
-        .snapshots();
-  }
+  Future<List<Map<String, dynamic>>> getHistory() => _hrApi.getLeaves();
 }

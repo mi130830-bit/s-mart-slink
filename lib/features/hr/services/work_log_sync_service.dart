@@ -1,29 +1,61 @@
+import 'dart:convert';
+import 'dart:developer';
 import 'package:isar/isar.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:s_link/features/hr/models/shop_work_log_isar.dart';
 import 'package:s_link/services/isar_service.dart';
 import 'package:s_link/features/pos/services/pos_api_service.dart';
 import 'package:uuid/uuid.dart';
-import 'dart:developer';
 
 class WorkLogSyncService {
+  static const _logTypesPrefsKey = 'work_log_types_v1';
   final IsarService _isarService;
   final PosApiService _apiService = PosApiService();
   final Uuid _uuid = const Uuid();
 
   WorkLogSyncService(this._isarService);
 
+  Future<Map<String, String>> getCachedLogTypes() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_logTypesPrefsKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      return Map<String, String>.from(jsonDecode(raw) as Map);
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _saveLogTypes(Map<String, String> updates) async {
+    if (updates.isEmpty) return;
+    final current = await getCachedLogTypes();
+    current.addAll(updates);
+    if (current.length > 500) {
+      final keepKeys = current.keys.skip(current.length - 500).toList();
+      current.removeWhere((k, _) => !keepKeys.contains(k));
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_logTypesPrefsKey, jsonEncode(current));
+  }
+
   // 1. Add Log Locally
-  Future<void> addWorkLog(String delivererId, List<WorkItemIsar> items) async {
+  Future<void> addWorkLog(
+    String delivererId,
+    List<WorkItemIsar> items, {
+    String logType = 'stock_check',
+  }) async {
     final isar = await _isarService.db;
-    
+    final syncId = _uuid.v4();
+
     final newLog = ShopWorkLogIsar()
-      ..syncId = _uuid.v4()
+      ..syncId = syncId
       ..delivererId = delivererId
       ..loggedAt = DateTime.now()
       ..items = items
       ..isSynced = false
       ..isDeleted = false;
 
+    await _saveLogTypes({syncId: logType});
     await isar.writeTxn(() async {
       await isar.shopWorkLogIsars.put(newLog);
     });
@@ -67,10 +99,12 @@ class WorkLogSyncService {
     final toSync = pendingLogs.where((log) => !log.isDeleted).toList();
     if (toSync.isNotEmpty) {
       try {
+        final logTypes = await getCachedLogTypes();
         final payload = {
           'logs': toSync.map((log) => {
             'sync_id': log.syncId,
             'deliverer_id': log.delivererId,
+            'log_type': logTypes[log.syncId] ?? 'stock_check',
             'logged_at': _formatDateTime(log.loggedAt),
             'items': log.items?.map((item) => {
               'description': item.description,
@@ -118,14 +152,16 @@ class WorkLogSyncService {
 
   // 3.5 Sync Down (Fetch latest from server)
   /// Downloads the POS-confirmed history without overwriting local logs that
-  /// are still waiting to be sent. Returns names keyed by log sync ID for UI.
-  Future<Map<String, String>> syncDownWorkLogs() async {
+  /// are still waiting to be sent. Returns names and log types keyed by sync ID.
+  Future<({Map<String, String> names, Map<String, String> logTypes})>
+      syncDownWorkLogs() async {
     // Proactively flush any locally pending logs up to server first
     try {
       await syncPendingLogs();
     } catch (_) {}
 
     final delivererNames = <String, String>{};
+    final logTypes = <String, String>{};
     try {
       final isar = await _isarService.db;
       final response = await _apiService.getRaw('/hr/worklogs');
@@ -141,6 +177,10 @@ class WorkLogSyncService {
               logData['logged_at']?.toString() ?? '',
             );
             final delivererName = logData['deliverer_name']?.toString();
+            final logType = logData['log_type']?.toString() ?? 'stock_check';
+            if (syncId != null) {
+              logTypes[syncId] = logType;
+            }
             if (syncId != null &&
                 delivererName != null &&
                 delivererName.isNotEmpty) {
@@ -186,11 +226,12 @@ class WorkLogSyncService {
           }
         });
         log('Successfully synced down ${logs.length} work logs.');
+        await _saveLogTypes(logTypes);
       }
     } catch (e) {
       log('Error syncing down work logs: $e');
     }
-    return delivererNames;
+    return (names: delivererNames, logTypes: logTypes);
   }
 
   // 4. Get logs for UI (Stream)

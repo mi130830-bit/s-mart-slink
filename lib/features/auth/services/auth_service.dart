@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:developer';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'user_service.dart';
 import 'package:s_link/features/auth/models/user.dart';
 import 'package:s_link/features/auth/models/user_role.dart';
@@ -43,52 +42,8 @@ class AuthService {
             final uid = u['id'].toString();
             final roleStr = (u['role'] ?? 'CASHIER').toString().toUpperCase();
 
-            // 🔥 Dual Authentication: Log into Firebase for Firestore access
-            // Use UID for email instead of username to prevent invalid-email errors with Thai names!
-            String? firebaseUid;
-            try {
-              String firebasePassword = password;
-              if (firebasePassword.length < 6) {
-                firebasePassword = firebasePassword.padRight(
-                    6, '0'); // Firebase requires >= 6 chars
-              }
-
-              final userCred = await FirebaseAuth.instance
-                  .signInWithEmailAndPassword(
-                      email: 'user$uid@s-link.local',
-                      password: firebasePassword);
-              firebaseUid = userCred.user?.uid;
-              log('Firebase login successful (Dual Auth). UID: $firebaseUid');
-            } on FirebaseAuthException catch (e) {
-              if (e.code == 'user-not-found' ||
-                  e.code == 'invalid-credential' ||
-                  e.code == 'wrong-password') {
-                try {
-                  String firebasePassword = password;
-                  if (firebasePassword.length < 6) {
-                    firebasePassword = firebasePassword.padRight(6, '0');
-                  }
-                  final userCred = await FirebaseAuth.instance
-                      .createUserWithEmailAndPassword(
-                          email: 'user$uid@s-link.local',
-                          password: firebasePassword);
-                  firebaseUid = userCred.user?.uid;
-                  log('Firebase user auto-created and logged in (Dual Auth). UID: $firebaseUid');
-                } catch (createErr) {
-                  log('⚠️ Firebase auto-create failed: $createErr');
-                }
-              } else {
-                log('⚠️ Firebase login failed (Firestore may not work): $e');
-              }
-            } catch (e) {
-              log('⚠️ Firebase login failed (Firestore may not work): $e');
-            }
-
             // Map MySQL roles -> S-Link UserRole via shared helper
             final UserRole role = JwtTokenHelper.parseRole(roleStr);
-
-            // CRITICAL: We now strictly use the MySQL `uid` as the primary key for Firestore (`finalUid`),
-            // completely dropping the reliance on `firebaseUid`. This perfectly maps users between POS and S-Link.
             final finalUid = uid;
 
             final user = UserModel(
@@ -142,12 +97,6 @@ class AuthService {
             offToken != null) {
           log('✅ Offline Login Successful using cached credentials');
           await prefs.setString('jwt_token', offToken);
-
-          // Try Firebase login offline (uses cached session if no network)
-          try {
-            await FirebaseAuth.instance.signInWithEmailAndPassword(
-                email: '$username@s-link.local', password: password);
-          } catch (_) {}
 
           final payload = JwtTokenHelper.decodePayload(offToken);
           if (payload != null) {

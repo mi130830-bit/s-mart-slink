@@ -6,6 +6,7 @@ import 'package:s_link/features/settings/screens/pos_config_screen.dart';
 import 'package:s_link/features/settings/screens/printer_settings_screen.dart';
 import 'package:s_link/features/settings/screens/widgets/settings_shared_ui.dart';
 import 'package:s_link/features/settings/screens/stock_check_template_editor_screen.dart';
+import 'package:s_link/features/shop_log/models/stock_check_template.dart';
 
 class PosConfigSection extends StatelessWidget {
   final bool isAdmin;
@@ -103,7 +104,47 @@ class PosConfigSection extends StatelessWidget {
               ],
               if (canManageTemplate) ...[
                 SettingsSharedUI.buildDivider(),
-                SettingsSharedUI.buildModernTile(icon: Icons.checklist, color: Colors.teal, title: 'แบบตรวจนับสต๊อก', subtitle: 'แก้ไขรายการสำหรับ S-Link', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StockCheckTemplateEditorScreen()))),
+                SettingsSharedUI.buildModernTile(
+                  icon: Icons.checklist,
+                  color: Colors.teal,
+                  title: 'แบบตรวจนับสต๊อก (เสาร์)',
+                  subtitle: 'แก้ไขรายการเช็คของหลังบ้าน',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const StockCheckTemplateEditorScreen(
+                          type: WorkLogType.stockCheck),
+                    ),
+                  ),
+                ),
+                SettingsSharedUI.buildDivider(),
+                SettingsSharedUI.buildModernTile(
+                  icon: Icons.layers,
+                  color: Colors.brown,
+                  title: 'แบบรายการวัสดุที่ใช้',
+                  subtitle: 'โครงเสา, โครงฝาบ่อ, เหล็ก, ลวดดำ (เพิ่ม/ลบได้)',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const StockCheckTemplateEditorScreen(
+                          type: WorkLogType.materialUsed),
+                    ),
+                  ),
+                ),
+                SettingsSharedUI.buildDivider(),
+                SettingsSharedUI.buildModernTile(
+                  icon: Icons.precision_manufacturing,
+                  color: Colors.deepPurple,
+                  title: 'แบบรายการผลิต',
+                  subtitle: 'ตั้งค่ารายการผลิตประจำวัน (เพิ่ม/ลบได้)',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const StockCheckTemplateEditorScreen(
+                          type: WorkLogType.production),
+                    ),
+                  ),
+                ),
               ],
             ],
           ),

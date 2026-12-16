@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:developer';
-import 'package:firebase_auth/firebase_auth.dart';
 
 // Import Services & Models
 import 'package:s_link/features/auth/services/auth_service.dart';
@@ -66,49 +65,6 @@ class AuthenticationProvider with ChangeNotifier {
       log('Auth State: User is logged out.');
     }
 
-    // 🔥 Ensure Firebase is also logged in
-    if (_currentUser != null && FirebaseAuth.instance.currentUser == null) {
-      try {
-        final offPass = prefs.getString('offline_password');
-        if (offPass != null) {
-          String firebasePassword = offPass;
-          if (firebasePassword.length < 6) {
-            firebasePassword = firebasePassword.padRight(6, '0');
-          }
-          await FirebaseAuth.instance.signInWithEmailAndPassword(
-            email: 'user${_currentUser!.id}@s-link.local',
-            password: firebasePassword,
-          );
-          log('Firebase Auto-Login successful on startup.');
-        }
-      } on FirebaseAuthException catch (e) {
-        if (e.code == 'user-not-found' ||
-            e.code == 'invalid-credential' ||
-            e.code == 'wrong-password') {
-          try {
-            final offPass = prefs.getString('offline_password');
-            if (offPass != null) {
-              String firebasePassword = offPass;
-              if (firebasePassword.length < 6) {
-                firebasePassword = firebasePassword.padRight(6, '0');
-              }
-              await FirebaseAuth.instance.createUserWithEmailAndPassword(
-                email: 'user${_currentUser!.id}@s-link.local',
-                password: firebasePassword,
-              );
-              log('Firebase user auto-created and logged in on startup.');
-            }
-          } catch (createErr) {
-            log('⚠️ Firebase auto-create failed on startup: $createErr');
-          }
-        } else {
-          log('⚠️ Firebase Auto-Login failed on startup: $e');
-        }
-      } catch (e) {
-        log('⚠️ Firebase Auto-Login failed on startup: $e');
-      }
-    }
-
     if (_currentUser != null) FcmTokenService.registerToken();
     _isLoading = false;
     notifyListeners();
@@ -165,8 +121,11 @@ class AuthenticationProvider with ChangeNotifier {
   Future<void> refreshCurrentUser() async {
     if (_currentUser == null) return;
     try {
-      _currentUser = await _userService.getUserById(_currentUser!.uid);
-      notifyListeners();
+      final refreshed = await _userService.getUserById(_currentUser!.uid);
+      if (refreshed != null) {
+        _currentUser = refreshed;
+        notifyListeners();
+      }
     } catch (e) {
       log('Error refreshing user: $e');
     }

@@ -241,7 +241,7 @@ class LocalJobRepository {
     return Job(
       id:             row['firebaseJobId']?.toString().isNotEmpty == true ? row['firebaseJobId'].toString() : 'local_$orderId',
       localOrderId:   orderId,
-      status:         row['status']?.toString() ?? 'pending',
+      status:         (row['status']?.toString() ?? 'pending').toLowerCase(),
       customerId:     rawCustomerId.isNotEmpty ? rawCustomerId : null,
       jobType:        row['jobType']?.toString() ?? 'delivery',
       paymentMethod:  row['paymentMethod']?.toString() ?? 'cash',

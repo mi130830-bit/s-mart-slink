@@ -213,45 +213,26 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
     return Scaffold(
       appBar: appBar,
-      body: StreamBuilder<DocumentSnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('jobs')
-            .doc(widget.job.id)
-            .snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
+      body: Consumer<JobProvider>(
+        builder: (context, jobProvider, _) {
+          final liveJob = jobProvider.pendingJobs.firstWhereOrNull(
+                (j) =>
+                    j.id == widget.job.id ||
+                    (widget.job.localOrderId != null &&
+                        j.localOrderId == widget.job.localOrderId),
+              ) ??
+              jobProvider.driverAssignedJobs.firstWhereOrNull(
+                (j) =>
+                    j.id == widget.job.id ||
+                    (widget.job.localOrderId != null &&
+                        j.localOrderId == widget.job.localOrderId),
+              ) ??
+              widget.job;
 
-          final jobSnapshot = snapshot.data!;
-          if (!jobSnapshot.exists) {
-            // A cached job can outlive a Firestore deletion. Remove it now so
-            // it cannot keep reappearing in the active-job list.
-            if (widget.job.localOrderId != null) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) {
-                  Provider.of<JobProvider>(context, listen: false)
-                      .removeCachedJob(widget.job);
-                }
-              });
-            }
-            if (widget.job.status == 'completed') {
-              return _buildJobContent(
-                  widget.job, currentUser, masterDataProvider, authProvider);
-            }
-            return const Center(child: Text('ไม่พบงานนี้แล้ว (อาจถูกลบ)'));
-          }
-
-          // Merge Firebase realtime status with SQLite local items/orderId
-          final firestoreJob = Job.fromFirestore(jobSnapshot);
-          final currentJob = firestoreJob.copyWith(
-            items: widget.job.items.isNotEmpty
-                ? widget.job.items
-                : firestoreJob.items,
-            localOrderId: widget.job.localOrderId ?? firestoreJob.localOrderId,
+          final currentJob = liveJob.copyWith(
+            items:
+                widget.job.items.isNotEmpty ? widget.job.items : liveJob.items,
+            localOrderId: widget.job.localOrderId ?? liveJob.localOrderId,
           );
 
           return _buildJobContent(
@@ -372,7 +353,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           const SizedBox(height: 16),
 
           // 3. รายละเอียดงาน & บิล
-          if ((currentJob.details != null && currentJob.details!.isNotEmpty) ||
+          if (currentJob.items.isNotEmpty ||
+              (currentJob.details != null && currentJob.details!.isNotEmpty) ||
+              (currentJob.price != null && currentJob.price! > 0) ||
               currentJob.billImageUrl != null) ...[
             _buildSectionTitle('รายละเอียดงาน'),
             JobDetailItems(job: currentJob, onOpenImage: _openImage),

@@ -273,6 +273,85 @@ class Job {
     );
   }
 
+  /// Factory: แปลง JSON จาก MySQL `/api/v1/jobs/active` -> Job
+  factory Job.fromApi(Map<String, dynamic> data) {
+    DateTime? parseDate(dynamic val) {
+      if (val == null || val.toString().isEmpty) return null;
+      return DateTime.tryParse(val.toString())?.toLocal();
+    }
+
+    final custMap = data['customer'] is Map
+        ? Map<String, dynamic>.from(data['customer'] as Map)
+        : <String, dynamic>{};
+    final lat = double.tryParse(custMap['lat']?.toString() ?? '');
+    final lng = double.tryParse(custMap['lng']?.toString() ?? '');
+    final destGp = (lat != null && lng != null && (lat != 0 || lng != 0))
+        ? GeoPoint(lat, lng)
+        : null;
+
+    final rawTeam = data['deliveryTeam'] is List ? data['deliveryTeam'] as List : const [];
+    final team = rawTeam
+        .whereType<Map>()
+        .map((m) => DeliveryTeamItem.fromJson(Map<String, dynamic>.from(m)))
+        .toList();
+
+    final rawItems = data['items'] is List ? data['items'] as List : const [];
+    final items = rawItems
+        .whereType<Map>()
+        .map((m) => JobItem.fromJson(Map<String, dynamic>.from(m)))
+        .toList();
+
+    final rawDrivers = (data['driverIds'] as List? ?? const [])
+        .map((e) => e.toString())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final rawDriverId = data['driverId']?.toString().trim();
+    if (rawDriverId != null && rawDriverId.isNotEmpty && !rawDrivers.contains(rawDriverId)) {
+      rawDrivers.insert(0, rawDriverId);
+    }
+
+    final rawVehicles = (data['vehicleIds'] as List? ?? const [])
+        .map((e) => e.toString())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    final rawBills = (data['billImageUrls'] as List? ?? const [])
+        .map((e) => e.toString())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    return Job(
+      id: (data['id'] ?? data['orderId'] ?? '').toString(),
+      localOrderId: int.tryParse(data['orderId']?.toString() ?? ''),
+      status: (data['status']?.toString() ?? 'pending').toLowerCase(),
+      customerId: custMap['id']?.toString(),
+      customer: Customer(
+        name: custMap['name']?.toString() ?? 'ลูกค้าทั่วไป',
+        phoneNumber: custMap['phone']?.toString() ?? custMap['phoneNumber']?.toString() ?? '',
+        address: custMap['address']?.toString() ?? '',
+      ),
+      createdBy: data['createdBy']?.toString() ?? '',
+      driverId: rawDriverId?.isNotEmpty == true
+          ? rawDriverId
+          : (rawDrivers.isNotEmpty ? rawDrivers.first : null),
+      driverIds: rawDrivers,
+      vehicleIds: rawVehicles,
+      proofImage: data['proofImage']?.toString(),
+      destinationLocation: destGp,
+      details: data['note']?.toString(),
+      price: double.tryParse(data['totalAmount']?.toString() ?? ''),
+      billImageUrls: rawBills,
+      items: items,
+      deliveryTeam: team,
+      createdAt: parseDate(data['createdAt']) ?? DateTime.now(),
+      isDepartureApproved: data['isDepartureApproved'] == true,
+      jobType: data['jobType']?.toString() ?? 'delivery',
+      paymentMethod: data['paymentMethod']?.toString(),
+      palletOutQty: int.tryParse(data['palletOutQty']?.toString() ?? '0') ?? 0,
+      palletType: data['palletType']?.toString(),
+    );
+  }
+
   /// ✅ Factory: แปลงจาก delivery_history (MySQL via API) → Job
   /// ใช้สำหรับ Tab "งานที่เสร็จแล้ว" ที่ดึงจาก POS Backend แทน Firebase
   factory Job.fromHistory(Map<String, dynamic> row) {

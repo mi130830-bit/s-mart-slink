@@ -21,6 +21,7 @@ class AlertLogProvider with ChangeNotifier {
   List<ShortageLogModel> _openAlerts = [];
   List<ShopWorkLogModel> _allWorkLogs = [];
   final Map<String, String> _workLogDelivererNames = {};
+  final Map<String, String> _workLogTypes = {};
   bool _isLoading = false;
 
   List<ShortageLogModel> get openAlerts => _openAlerts;
@@ -57,15 +58,21 @@ class AlertLogProvider with ChangeNotifier {
       
       // ดึงข้อมูลล่าสุดจาก API ลง Local โดยไม่รอทับคิวงานออฟไลน์
       unawaited(refreshWorkLogs());
+      unawaited(syncService.getCachedLogTypes().then((cached) {
+        if (cached.isNotEmpty) {
+          _workLogTypes.addAll(cached);
+        }
+      }));
       
       _allWorkLogsSubscription =
           syncService.watchWorkLogs().listen((isarData) {
         _allWorkLogs = isarData.map((isarLog) {
+          final idKey = isarLog.syncId ?? isarLog.id.toString();
           return ShopWorkLogModel(
-            id: isarLog.syncId ?? isarLog.id.toString(),
+            id: idKey,
             delivererId: isarLog.delivererId ?? '',
-            delivererName: _workLogDelivererNames[
-                isarLog.syncId ?? isarLog.id.toString()],
+            delivererName: _workLogDelivererNames[idKey],
+            logType: _workLogTypes[idKey] ?? 'stock_check',
             loggedAt: isarLog.loggedAt ?? DateTime.now(),
             items: isarLog.items?.map((item) => WorkItem(
               description: item.description ?? '',
@@ -172,7 +179,11 @@ class AlertLogProvider with ChangeNotifier {
   }
 
   // 3. สร้างบันทึกงานหลังบ้าน (Offline-First)
-  Future<void> createWorkLog(String delivererId, List<WorkItem> items) async {
+  Future<void> createWorkLog(
+    String delivererId,
+    List<WorkItem> items, {
+    String logType = 'stock_check',
+  }) async {
     final syncService = WorkLogSyncService(IsarService());
     // Convert WorkItem to WorkItemIsar
     final isarItems = items.map((e) => WorkItemIsar()
@@ -180,7 +191,7 @@ class AlertLogProvider with ChangeNotifier {
       ..quantity = e.quantity
       ..unit = e.unit).toList();
       
-    await syncService.addWorkLog(delivererId, isarItems);
+    await syncService.addWorkLog(delivererId, isarItems, logType: logType);
   }
 
   // ✅ 4. [เพิ่มใหม่] ลบบันทึกงานหลังบ้าน (Offline-First)
@@ -193,9 +204,10 @@ class AlertLogProvider with ChangeNotifier {
   /// listener used by other screens.
   Future<void> refreshWorkLogs() async {
     final syncService = WorkLogSyncService(IsarService());
-    final names = await syncService.syncDownWorkLogs();
-    if (names.isNotEmpty) {
-      _workLogDelivererNames.addAll(names);
+    final res = await syncService.syncDownWorkLogs();
+    if (res.names.isNotEmpty || res.logTypes.isNotEmpty) {
+      _workLogDelivererNames.addAll(res.names);
+      _workLogTypes.addAll(res.logTypes);
       notifyListeners();
     }
   }

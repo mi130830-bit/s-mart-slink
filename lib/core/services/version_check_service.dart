@@ -5,10 +5,10 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:s_link/features/auth/models/user_role.dart';
+import 'package:s_link/features/pos/services/pos_api_service.dart';
 
 class VersionCheckService {
   /// ฟังก์ชันตรวจสอบเวอร์ชันแบบแยกตามบทบาท (Role-Aware Update)
@@ -21,26 +21,15 @@ class VersionCheckService {
       final packageInfo = await PackageInfo.fromPlatform();
       final currentBuild = int.tryParse(packageInfo.buildNumber) ?? 0;
 
-      // 2. ดึงค่า config จาก Firestore (ตรวจสอบทั้ง config/mobile_app และ app_settings/version_control)
+      // 2. ดึงค่า config จาก POS MySQL API (/api/v1/config/mobile-version)
       Map<String, dynamic> data = {};
       try {
-        final configDoc = await FirebaseFirestore.instance
-            .collection('config')
-            .doc('mobile_app')
-            .get();
-        if (configDoc.exists && configDoc.data() != null) {
-          data = configDoc.data()!;
-        } else {
-          final settingsDoc = await FirebaseFirestore.instance
-              .collection('app_settings')
-              .doc('version_control')
-              .get();
-          if (settingsDoc.exists && settingsDoc.data() != null) {
-            data = settingsDoc.data()!;
-          }
+        final res = await PosApiService().getRaw('/config/mobile-version');
+        if (res is Map) {
+          data = Map<String, dynamic>.from(res);
         }
       } catch (e) {
-        debugPrint('⚠️ Error fetching version config: $e');
+        debugPrint('⚠️ Error fetching version config from POS SQL: $e');
       }
 
       final minBuild = AppVersionPolicy.minimumBuild(data, role);

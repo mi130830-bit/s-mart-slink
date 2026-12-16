@@ -47,9 +47,17 @@ extension _StockCheckOpsExt on _StockCheckScreenState {
         // Skip Work Log items (negative IDs = ไม่มีใน POS)
         if (pid < 0) continue;
 
+        // นับเพิ่ม (+): ยอดใหม่ = สต๊อกเดิม + จำนวนที่เจอเพิ่ม
+        final sys = _scannedProducts
+            .where((p) => p.id == pid)
+            .map((p) => p.stockQuantity.toDouble())
+            .firstOrNull;
+        final newStock =
+            (_addMode.contains(pid) && sys != null) ? sys + count : count;
+
         stockUpdates.add({
           'productId': pid,
-          'newStock': count,
+          'newStock': newStock,
         });
       }
 
@@ -92,6 +100,7 @@ extension _StockCheckOpsExt on _StockCheckScreenState {
         await _clearDraft();
         _applyState(() {
           _countedStock.clear();
+          _addMode.clear();
           _scannedProducts.clear();
         });
       } else {
@@ -99,6 +108,7 @@ extension _StockCheckOpsExt on _StockCheckScreenState {
           _applyState(() {
             for (final pid in succeededIds) {
               _countedStock.remove(pid);
+              _addMode.remove(pid);
             }
             _scannedProducts.removeWhere((p) => succeededIds.contains(p.id));
           });
@@ -125,33 +135,57 @@ extension _StockCheckOpsExt on _StockCheckScreenState {
   }
 
   Future<void> _handleImportFromLogs() async {
-    final range = await StockImportDialog.show(context);
-    if (range != null) {
-      _importLogs(range.start, range.end);
+    final filter = await StockImportDialog.show(context);
+    if (filter != null) {
+      _importLogs(filter.range.start, filter.range.end, logType: filter.logType);
     }
   }
 
-  Future<void> _importLogs(DateTime start, DateTime end) async {
+  Future<void> _importLogs(
+    DateTime start,
+    DateTime end, {
+    String logType = 'stock_check',
+  }) async {
     _applyState(() => _isLoading = true);
     try {
-      final service = AlertLogService();
-      final logs = await service.getWorkLogsByDateRange(start, end);
+      final resp = await _apiService.getRaw('/hr/worklogs?log_type=$logType&unchecked_only=1');
+      final rawLogs = (resp is Map ? resp['logs'] : null) as List? ?? [];
 
-      if (logs.isEmpty) {
+      final Map<String, double> aggregated = {};
+      final Map<String, String> units = {};
+      for (final raw in rawLogs) {
+        if (raw is! Map) continue;
+        if (raw['stock_checked_at'] != null) continue;
+        final loggedAt = DateTime.tryParse(raw['logged_at']?.toString() ?? '');
+        if (loggedAt == null || loggedAt.isBefore(start) || loggedAt.isAfter(end)) {
+          continue;
+        }
+        final items = raw['items'] as List? ?? [];
+        for (final item in items) {
+          if (item is! Map) continue;
+          final desc = item['description']?.toString().trim() ?? '';
+          final qty = (item['quantity'] as num?)?.toDouble() ?? 1.0;
+          final unit = item['unit']?.toString() ?? 'ชิ้น';
+          if (desc.isEmpty ||
+              desc.startsWith('**หมายเหตุ:') ||
+              (qty == 0 && unit.trim() == '-')) {
+            continue;
+          }
+          if (logType == 'stock_check') {
+            aggregated.putIfAbsent(desc, () => qty);
+            units.putIfAbsent(desc, () => unit);
+          } else {
+            aggregated[desc] = (aggregated[desc] ?? 0) + qty;
+            units[desc] = unit;
+          }
+        }
+      }
+
+      if (aggregated.isEmpty) {
         if (mounted) {
           SnackbarUtils.showLeft(context, 'ไม่พบรายงานในช่วงเวลาที่เลือก');
         }
         return;
-      }
-
-      final Map<String, double> aggregated = {};
-      final Map<String, String> units = {};
-      for (var log in logs) {
-        for (var item in log.items) {
-          aggregated[item.description] =
-              (aggregated[item.description] ?? 0) + item.quantity;
-          units[item.description] = item.unit;
-        }
       }
 
       int matchCount = 0;
@@ -174,12 +208,16 @@ extension _StockCheckOpsExt on _StockCheckScreenState {
                 break;
               }
             }
-            match ??= results.firstWhere(
-              (p) =>
-                  p.name.contains(name) ||
-                  name.contains(p.name.split(' ').first),
-              orElse: () => results.first,
-            );
+            if (match == null) {
+              final partial = results
+                  .where((p) =>
+                      p.name.toLowerCase().contains(nameLower) ||
+                      nameLower.contains(p.name.trim().toLowerCase()))
+                  .toList();
+              if (partial.length == 1) {
+                match = partial.first;
+              }
+            }
           }
         } catch (e) {
           debugPrint('⚠️ API search failed for "$name": $e');
@@ -187,7 +225,17 @@ extension _StockCheckOpsExt on _StockCheckScreenState {
 
         if (match != null) {
           _addProductToMap(match);
-          _updateCount(match.id, qty);
+          if (logType == 'production') {
+            _addMode.add(match.id);
+            _updateCount(match.id, qty);
+          } else if (logType == 'material_used') {
+            _addMode.remove(match.id);
+            final remaining = (match.stockQuantity - qty).clamp(0.0, double.infinity);
+            _updateCount(match.id, remaining);
+          } else {
+            _addMode.remove(match.id);
+            _updateCount(match.id, qty);
+          }
           matchCount++;
         } else {
           final tempProduct = PosProduct(

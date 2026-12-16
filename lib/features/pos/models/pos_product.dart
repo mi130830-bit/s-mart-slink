@@ -42,6 +42,8 @@ class PosProduct {
   final bool isWarehouseItem; // สินค้าส่ง (ต้องเบิกจากหลังร้าน/โกดัง)
   final List<PosProductBarcode> extraBarcodes;
   final String? matchedBarcode;
+  // สินค้าแม่/ลูกที่ใช้สต๊อกร่วมกัน (ข้อความพร้อมแสดง)
+  final List<String> linkedInfo;
 
   PosProduct({
     required this.id,
@@ -55,7 +57,25 @@ class PosProduct {
     this.isWarehouseItem = false,
     this.extraBarcodes = const [],
     this.matchedBarcode,
+    this.linkedInfo = const [],
   });
+
+  /// แปลง linkedProducts จาก backend เป็นข้อความ เช่น "1 ลัง = 18 กก."
+  static List<String> _parseLinked(Map<String, dynamic> map) {
+    final saved = map['linkedInfo'];
+    if (saved is List) return saved.map((e) => e.toString()).toList();
+    final raw = map['linkedProducts'];
+    if (raw is! List) return const [];
+    String f(double v) => v.toStringAsFixed(v % 1 == 0 ? 0 : 2);
+    return raw.whereType<Map>().map((e) {
+      final ratio = double.tryParse(e['ratio'].toString()) ?? 0;
+      final name = e['name']?.toString() ?? '';
+      final unit = e['unit']?.toString() ?? '';
+      return e['role'] == 'child'
+          ? '1 หน่วยนี้ = ${f(ratio)} $unit ($name)'
+          : '$name: 1 $unit = ${f(ratio)} หน่วยนี้';
+    }).toList();
+  }
 
   /// Returns true if [rawCode] matches the primary barcode or any extra/legacy
   /// barcode registered in `product_barcode` (with Thai-keyboard scan fix).
@@ -81,6 +101,7 @@ class PosProduct {
     bool? isWarehouseItem,
     List<PosProductBarcode>? extraBarcodes,
     String? matchedBarcode,
+    List<String>? linkedInfo,
   }) {
     return PosProduct(
       id: id ?? this.id,
@@ -94,6 +115,7 @@ class PosProduct {
       isWarehouseItem: isWarehouseItem ?? this.isWarehouseItem,
       extraBarcodes: extraBarcodes ?? this.extraBarcodes,
       matchedBarcode: matchedBarcode ?? this.matchedBarcode,
+      linkedInfo: linkedInfo ?? this.linkedInfo,
     );
   }
 
@@ -125,6 +147,7 @@ class PosProduct {
           map['isWarehouseItem']?.toString() == '1',
       extraBarcodes: extras,
       matchedBarcode: map['matchedBarcode']?.toString(),
+      linkedInfo: _parseLinked(map),
     );
   }
 
@@ -145,6 +168,7 @@ class PosProduct {
       if (extraBarcodes.isNotEmpty)
         'extraBarcodes': extraBarcodes.map((e) => e.toMap()).toList(),
       if (matchedBarcode != null) 'matchedBarcode': matchedBarcode,
+      if (linkedInfo.isNotEmpty) 'linkedInfo': linkedInfo,
     };
   }
 
